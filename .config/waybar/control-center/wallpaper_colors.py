@@ -38,7 +38,7 @@ def wallpaper_path(config):
         distro = None
     niri = config / "niri"
     names = ("Ubuntu.jpg", "Arch.jpg") if distro == "ubuntu" else ("Arch.jpg",)
-    for name in (*names, "system-wallpaper.png", "system-wallpaper.jpg", "wanderer_coffee.jpg"):
+    for name in ("system-wallpaper.jpg", "system-wallpaper.png", *names, "wanderer_coffee.jpg"):
         image = niri / name
         if image.is_file() and image.stat().st_size:
             return image
@@ -308,4 +308,5 @@ if __name__ == "__main__":
     import sys
 
     print(wallpaper_path(Path(sys.argv[1])))
+
 
