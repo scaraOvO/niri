@@ -245,6 +245,14 @@ docker ps
 
 Debian、Ubuntu 和 Fedora 可沿用已配置的 Docker context，或按 Docker 官方说明配置 Rootless Docker。
 
+### 音频、电量和可移动存储
+
+在控制中心的「媒体与设备」中展开「应用独立音量与输出设备」。这里使用 `pactl` 调整当前活跃的音频流。小岛电量页使用 `upower` 读取电池，有 `powerprofilesctl` 时额外显示电源模式。插入 U 盘后，Waybar 执行 `udisksctl` 管理挂载与弹出。
+
+### 快捷键检查
+
+中文快捷键页每次打开时自动验证 Niri 配置，并查找重复键位、缺失的直接启动命令或脚本。发现问题时会在对应键位旁标记，详情可在同页展开。
+
 ## 7. 更新与回退
 
 在 Arch 或 Fedora 的普通用户终端，从仓库根目录运行：

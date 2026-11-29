@@ -10,17 +10,18 @@ import time
 from threading import Thread
 
 import appearance
+from daily_tools import power_devices
 from desktop_tools import active_casts, cast_details
 from usage import available_usage
 from weather import weather_condition
 from weather_cache import cached_weather, saved_city, update_weather
 
 MODE_FILE = appearance.STATE / "island-page"
-MODE_NAMES = {"sharing": "屏幕共享与录制", "weather": "天气", "time": "时间", "date": "日期", "tokens": "Token 用量", "system": "系统占用"}
+MODE_NAMES = {"power": "电量与续航", "sharing": "屏幕共享与录制", "weather": "天气", "time": "时间", "date": "日期", "tokens": "Token 用量", "system": "系统占用"}
 
 
 def pages(usage):
-    return ["time", "date", "weather", *(["tokens"] if usage else []), "system"]
+    return ["time", "date", "weather", *(["tokens"] if usage else []), "system", *(["power"] if power_devices() else [])]
 
 
 def current_page(available):
@@ -101,6 +102,9 @@ def waybar_text(page, usage):
         }
         icon = chr(icons[symbol])
         return f'<span font_family="Symbols Nerd Font Mono" rise="0">{icon}</span>  {temperature}'
+    if page == "power":
+        devices = power_devices()
+        return f"󰁹 {devices[0][1]}%" if devices else "电量"
     if page == "tokens":
         return "  " + "  ·  ".join(f"{short} {compact(counts['total_tokens'])}" for _, short, counts, _ in usage)
     cpu, ram, *_ = metrics()
@@ -486,6 +490,8 @@ def show_panel(show_sharing=False):
                 self.css_revision = revision
             if page == "sharing":
                 payload = cast_details(casts)
+            elif page == "power":
+                payload = power_devices()
             elif page == "system":
                 payload = metrics()
             elif page == "tokens":
@@ -524,6 +530,11 @@ def show_panel(show_sharing=False):
                     self.content.pack_start(self.calendar_view(now.date()), False, False, 0)
             elif page == "weather":
                 self.weather_view()
+            elif page == "power":
+                for name, percent, state, estimate, profile in payload:
+                    self.metric(name, percent, " · ".join(filter(None, (state, estimate))))
+                if payload and payload[0][-1]:
+                    self.print_line("电源模式 · " + payload[0][-1], "footnote")
             elif page == "sharing":
                 for label, kind in payload:
                     target = self.print_line(label, "source")

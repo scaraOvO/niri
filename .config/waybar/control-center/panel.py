@@ -11,6 +11,7 @@ from datetime import datetime
 import time
 import appearance
 import scenes
+from popup_motion import PopupMotion
 import wallpaper_colors
 
 import gi
@@ -191,50 +192,14 @@ class ControlCenter(Gtk.Application):
             return
         self.closing = False
         self.build()
-        self.window.show_all()
-        GLib.idle_add(self.reveal_panel)
+        self.motion.show()
         self.refresh()
         self.timer = GLib.timeout_add_seconds(2, self.refresh)
 
-    def reveal_panel(self):
-        if not self.closing:
-            outer = self.panel_revealer.get_child()
-            target = max(590, outer.get_preferred_height_for_width(860)[1])
-            self.panel_revealer.set_reveal_child(True)
-            self.animate_panel_height(target, 275)
-        return False
-
     def close_panel(self):
-        if self.closing:
-            return
-        self.closing = True
-        self.panel_revealer.set_reveal_child(False)
-        self.animate_panel_height(1, 245)
-
-    def animate_panel_height(self, target, duration):
-        if getattr(self, "panel_tick", None):
-            self.window.remove_tick_callback(self.panel_tick)
-        start = self.window.get_size()[1]
-        began = GLib.get_monotonic_time()
-        if not self.window.get_settings().get_property("gtk-enable-animations"):
-            self.panel_revealer.set_size_request(860, target)
-            if self.closing:
-                self.destroy_panel()
-            return
-
-        def frame(_widget, _clock):
-            progress = min(1, (GLib.get_monotonic_time() - began) / (duration * 1000))
-            eased = 1 - (1 - progress) ** 3
-            height = round(start + (target - start) * eased)
-            self.panel_revealer.set_size_request(860, max(1, height))
-            if progress >= 1:
-                self.panel_tick = None
-                if self.closing:
-                    self.destroy_panel()
-                return False
-            return True
-
-        self.panel_tick = self.window.add_tick_callback(frame)
+        if not self.closing:
+            self.closing = True
+            self.motion.close()
 
     def destroy_panel(self):
         if self.window is not None:
@@ -244,7 +209,7 @@ class ControlCenter(Gtk.Application):
     def build(self):
         self.window = Gtk.ApplicationWindow(application=self)
         self.window.set_decorated(False)
-        self.window.set_default_size(860, -1)
+        self.window.set_default_size(1, 1)
         self.window.set_resizable(True)
         self.window.set_app_paintable(True)
         self.window.set_visual(self.window.get_screen().get_rgba_visual())
@@ -268,26 +233,17 @@ class ControlCenter(Gtk.Application):
 
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=19)
         outer.set_name("frame")
-        outer.set_size_request(-1, 590)
-        self.panel_revealer = Gtk.Revealer(
-            transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, transition_duration=275
-        )
-        self.panel_revealer.set_size_request(860, 1)
-        self.panel_revealer.add(outer)
-        self.window.add(self.panel_revealer)
+        outer.set_size_request(860, 590)
+        self.motion = PopupMotion(self.window, outer, 270, grow_width=True)
         body = Gtk.Box(spacing=20)
         outer.pack_start(body, True, True, 0)
         sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         sidebar.set_name("sidebar")
-        self.nav_overlay = Gtk.Overlay()
-        self.nav_overlay.add(sidebar)
-        self.nav_marker = Gtk.DrawingArea()
-        self.nav_marker.connect("draw", self.draw_nav_marker)
-        self.nav_overlay.add_overlay(self.nav_marker)
-        self.nav_overlay.set_overlay_pass_through(self.nav_marker, True)
+        self.nav_marker = sidebar
+        sidebar.connect_after("draw", self.draw_nav_marker)
         self.nav_offset = None
         self.nav_tick = None
-        body.pack_start(self.nav_overlay, False, False, 0)
+        body.pack_start(sidebar, False, False, 0)
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.NONE, transition_duration=235)
         body.pack_start(self.stack, True, True, 0)
         self.tabs = {}
@@ -449,6 +405,8 @@ class ControlCenter(Gtk.Application):
         self.sliders = {}
         self.slider_writes = {}
         self.slider(page, "output", "扬声器", "\uf028")
+        from application_audio import ApplicationAudio
+        self.put(page, ApplicationAudio())
         self.slider(page, "input", "麦克风", "\uf130")
         self.slider(page, "brightness", "屏幕亮度", "\uf185")
         self.put(page, row(

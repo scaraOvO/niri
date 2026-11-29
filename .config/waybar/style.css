@@ -2,7 +2,7 @@
 @import url("appearance.css");
 @import url("wallpaper-palette.css");
 /* 顶边高光与向下的投影。 */
-#workspaces, #window, #custom-island, #custom-sharing, #network, #pulseaudio,
+#workspaces, #window, #custom-island, #custom-sharing, #custom-usb-storage, #network, #pulseaudio,
 #custom-notifications, #tray, #custom-control-center, #media:not(.empty) {
   box-shadow: inset 0 1px 0 @bar_edge,
               0 3px 6px -2px @bar_lift;
@@ -38,3 +38,5 @@
 }
 #custom-sharing.active { animation: share-appear 210ms ease-out; }
 #custom-sharing.leaving { animation: share-disappear 205ms ease-in forwards; }
+
+#custom-usb-storage { font-family: "Symbols Nerd Font Mono"; }

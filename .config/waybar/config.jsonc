@@ -17,6 +17,7 @@
   "modules-right": [
     "group/media",
     "tray",
+    "custom/usb-storage",
     "network",
     "pulseaudio",
     "custom/notifications",
@@ -129,6 +130,13 @@
     "format": "",
     "tooltip-format": "控制中心",
     "on-click": "niri msg action spawn-sh -- 'exec python3 \"$HOME/.config/waybar/control-center/panel.py\" >>\"$XDG_RUNTIME_DIR/dusk-control.log\" 2>&1'"
+  },
+  "custom/usb-storage": {
+    "exec": "python3 -B \"$HOME/.config/waybar/control-center/daily_tools.py\" usb-status",
+    "interval": 3,
+    "return-type": "json",
+    "hide-empty-text": true,
+    "on-click": "python3 -B \"$HOME/.config/waybar/control-center/daily_tools.py\" storage"
   },
   "custom/sharing": {
     "exec": "python3 -B \"$HOME/.config/waybar/control-center/island.py\" sharing-stream",
