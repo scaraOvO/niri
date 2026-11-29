@@ -11,12 +11,12 @@ yes=0
 dry=0
 external=0
 phases=()
-all=(packages fonts desktop terminal input services)
+all=(packages rofi fonts desktop terminal input services)
 
 help_text() {
     cat <<'EOF'
 Usage: ./install.sh [--yes] [--dry-run] [--allow-niri-repo] [module ...]
-Modules: packages (dependencies), fonts, desktop (configuration),
+Modules: packages (dependencies), rofi (Wayland launcher on APT), fonts, desktop (configuration),
          terminal (Zsh), input (Fcitx5/Rime), services (systemd user units).
 Run all modules by default, or list the modules you want to run in order.
 EOF
@@ -27,7 +27,7 @@ while (($#)); do
         --yes|-y) yes=1 ;;
         --dry-run) dry=1 ;;
         --allow-niri-repo) external=1 ;;
-        packages|fonts|desktop|terminal|input|services) phases+=("$1") ;;
+        packages|rofi|fonts|desktop|terminal|input|services) phases+=("$1") ;;
         *) printf 'Unknown argument: %s\n' "$1" >&2; exit 2 ;;
     esac
     shift
@@ -166,8 +166,8 @@ packages() {
                 retry sudo apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
             fi
             if ! niri_supported && ! apt_niri_supported; then install_dux_niri_repo; fi
-            required=(waybar rofi sway-notification-center swaybg swaylock kitty python3 python3-gi
-                python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 git curl ca-certificates
+            required=(waybar sway-notification-center libnotify-bin util-linux swaybg swaylock kitty python3 python3-gi
+                python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gtk-4.0 gir1.2-gtklayershell-0.1 git curl ca-certificates
                 fontconfig fonts-noto-cjk xdg-utils playerctl wireplumber pulseaudio-utils
                 zsh tmux fastfetch neovim upower udisks2 wl-clipboard pipewire-pulse
                 xdg-desktop-portal-gtk)
@@ -194,6 +194,16 @@ apt_niri_supported() {
     local version
     version=$(apt_version niri)
     [[ -n $version ]] && dpkg --compare-versions "${version#*:}" ge 26.04
+}
+
+rofi() {
+    case "$distro" in debian|ubuntu) ;; *) return 0 ;; esac
+    local -a assume=()
+    ((yes)) && assume=(-y)
+    apt_install "${assume[@]}" build-essential meson ninja-build pkg-config flex bison \
+        libglib2.0-dev libcairo2-dev libpango1.0-dev libgdk-pixbuf-2.0-dev \
+        libxkbcommon-dev xkb-data libwayland-dev libwayland-bin wayland-protocols
+    "$repo/tools/build-rofi"
 }
 
 fonts() {
@@ -224,6 +234,7 @@ desktop() {
     niri_supported || { fail 'Run the packages module successfully before applying desktop configuration.'; return; }
     niri validate -c "$repo/.config/niri/config.kdl"
     "$repo/tools/dusk-config" --repo "$repo" --target "$config" apply
+    python3 -B "$config/waybar/control-center/appearance.py"
 }
 
 install_missing() {

@@ -1,6 +1,11 @@
 #!/bin/sh
 waybar="$HOME/.local/libexec/dusk-waybar/waybar"
-if [ -x "$waybar" ]; then
-    exec "$waybar" "$@"
+if [ ! -x "$waybar" ]; then
+    waybar=$(command -v waybar) || exit 127
 fi
-exec waybar "$@"
+if [ -n "$XDG_RUNTIME_DIR" ] && [ -n "$WAYLAND_DISPLAY" ]; then
+    display=$(basename -- "$WAYLAND_DISPLAY")
+    exec flock --nonblock --conflict-exit-code 0 --close \
+        "$XDG_RUNTIME_DIR/dusk-waybar.$display.lock" "$waybar" "$@"
+fi
+exec "$waybar" "$@"

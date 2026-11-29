@@ -63,6 +63,10 @@ def notify(*command):
         pass
 
 
+def fastfetch_rgb(color):
+    return "38;2;" + ";".join(map(str, bytes.fromhex(color.removeprefix("#"))))
+
+
 def apply(chosen=None, source=None, strength=None):
     STATE.mkdir(parents=True, exist_ok=True)
     with (STATE / "appearance.lock").open("w") as lock:
@@ -84,8 +88,12 @@ def apply(chosen=None, source=None, strength=None):
         fastfetch = f"appearance-{active}.jsonc"
         if palette:
             data = json.loads((CONFIG / "fastfetch" / fastfetch).read_text())
-            data["logo"]["color"] = {"1": palette["border"], "2": palette["secondary"]}
-            data["display"]["color"] = {"title": palette["border"], "keys": palette["secondary"], "output": palette["ink"]}
+            data["logo"]["color"] = {"1": fastfetch_rgb(palette["border"]), "2": fastfetch_rgb(palette["secondary"])}
+            data["display"]["color"] = {
+                "title": fastfetch_rgb(palette["border"]),
+                "keys": fastfetch_rgb(palette["secondary"]),
+                "output": fastfetch_rgb(palette["ink"]),
+            }
             fastfetch = "appearance-wallpaper.jsonc"
             wallpaper_colors.save(CONFIG / "fastfetch" / fastfetch, json.dumps(data, indent=2)+"\n")
         links = [

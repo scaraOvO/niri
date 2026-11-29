@@ -1,0 +1,14 @@
+@import url("style.css");
+
+.floating-notifications .notification-row .notification-background .notification .notification-content .image {
+  -gtk-icon-size: 24px;
+}
+
+@keyframes drawer-enter-slide {
+  from { opacity: 0; transform: translateX(110px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+blankwindow.open .control-center {
+  animation-name: drawer-enter-slide;
+}

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+dest="$HOME/.local/libexec/dusk-rofi"
+version=2.1.1
+build_dir=$(mktemp -d)
+trap 'rm -rf -- "$build_dir"' EXIT
+cd "$build_dir"
+
+archive="rofi-$version.tar.gz"
+curl --fail --location --retry 3 --connect-timeout 15 \
+    "https://github.com/davatorium/rofi/releases/download/$version/$archive" -o "$archive"
+printf '%s  %s\n' 5fe33afce841994eebfc0302ba869e7b9c035b97c26858fb0142a54a1627d3e4 "$archive" | sha256sum -c -
+tar -xzf "$archive"
+cd "rofi-$version"
+cp "$repo/.config/rofi/ext-background-effect-v1.xml" protocols/
+git apply "$repo/.config/rofi/wayland-opening.patch" "$repo/.config/rofi/list-motion.patch"
+meson setup build -Dxcb=disabled -Dwayland=enabled -Dcheck=disabled
+meson compile -C build
+mkdir -p "$dest"
+install -m755 build/rofi "$dest/rofi.new"
+mv -f -- "$dest/rofi.new" "$dest/rofi"

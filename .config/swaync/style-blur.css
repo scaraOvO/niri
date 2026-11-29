@@ -1,0 +1,5 @@
+@import url("style-gtk4.css");
+
+.floating-notifications > scrolledwindow {
+  backdrop-filter: blur(24px);
+}

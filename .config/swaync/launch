@@ -1,6 +1,12 @@
 #!/bin/sh
-local_swaync="$HOME/.local/libexec/dusk-swaync/swaync"
-if [ -x "$local_swaync" ]; then
-    exec "$local_swaync" "$@"
+config="${XDG_CONFIG_HOME:-$HOME/.config}/swaync"
+style="$config/style.css"
+swaync="$HOME/.local/libexec/dusk-swaync/swaync"
+[ -x "$swaync" ] || swaync=/usr/bin/swaync
+if ldd "$swaync" 2>/dev/null | grep -Fq 'libgtk-4.so'; then
+    style="$config/style-gtk4.css"
+    if python3 -c 'import gi; gi.require_version("Gtk", "4.0"); from gi.repository import Gtk; raise SystemExit(Gtk.get_minor_version() < 24)' 2>/dev/null; then
+        style="$config/style-blur.css"
+    fi
 fi
-exec /usr/bin/swaync "$@"
+exec "$swaync" --style "$style" "$@"

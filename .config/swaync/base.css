@@ -6,8 +6,8 @@
 }
 
 @keyframes drawer-enter {
-  from { opacity: 0; transform: translateX(110px); }
-  to { opacity: 1; transform: translateX(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 blankwindow.open .control-center {
@@ -25,7 +25,6 @@ blankwindow.open .control-center {
 .floating-notifications > scrolledwindow {
   background: alpha(@popup_surface, 0.57);
   border-radius: 14px;
-  backdrop-filter: blur(24px);
 }
 .notification-row .notification-background { padding: 6px 9px; }
 .notification-row .notification-background .notification {
@@ -81,9 +80,6 @@ blankwindow.open .control-center {
   box-shadow: none;
   min-height: 42px;
   border-radius: 14px;
-}
-.floating-notifications .notification-row .notification-background .notification .notification-content .image {
-  -gtk-icon-size: 24px;
 }
 .floating-notifications .notification-row .notification-background .notification .notification-default-action {
   padding: 8px 11px;

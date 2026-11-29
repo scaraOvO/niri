@@ -19,6 +19,7 @@ cd dusk-niri
 | 模块 | 处理内容 |
 | --- | --- |
 | `packages` | 安装发行版对应的依赖。Arch 通过 `pacman -Syu` 同步更新系统。 |
+| `rofi` | Debian/Ubuntu 构建带动画的原生 Wayland Rofi。 |
 | `fonts` | 补齐 Symbols Nerd Font Mono。 |
 | `desktop` | 验证 Niri 26.04+ 和配置，备份后复制桌面文件。 |
 | `terminal` | 补齐 Zsh 文件。Fastfetch 自动选用当前发行版的短 Logo，并沿用浅色或深色配色。 |
@@ -27,9 +28,18 @@ cd dusk-niri
 
 出错时日志会写到 `~/.local/state/dusk-install/`，脚本会打印失败模块和重跑命令。例如只需补跑字体和用户服务时，运行 `./install.sh fonts services`。下载失败会有限次重试。桌面配置写入失败时会尝试从备份恢复。若在无用户会话的环境中安装，登录 Niri 后补跑 `./install.sh services`即可。
 
-Debian 和 Ubuntu 如缺少兼容的 Niri，脚本会询问是否添加 Dux Labs 的 OBS 或 PPA 源。自动化安装用 `--yes`，若同时同意添加该源，加上 `--allow-niri-repo`。预装版本的 Rofi、Waybar 和 SwayNC 效果取决于发行版，可选动画仍可按第 8 节编译。 [Dux Labs 软件源](https://duxlabs.dev/docs/2.0/repo)
+Debian 和 Ubuntu 如缺少兼容的 Niri，脚本会询问是否添加 Dux Labs 的 OBS 或 PPA 源。自动化安装用 `--yes`，若同时同意添加该源，加上 `--allow-niri-repo`。APT 系统会自动构建 Wayland Rofi 2.1.1。Waybar 和 SwayNC 的附加效果取决于发行版，可按第 8 节编译。 [Dux Labs 软件源](https://duxlabs.dev/docs/2.0/repo)
 
 Debian 和 Ubuntu 的默认安装使用 GTK Portal，APT 会跳过推荐包，并在安装前拦截 GNOME Shell 或 GDM 等桌面包。可以继续用现有登录器，或在 TTY 运行 Niri。若需要浏览器和 OBS 的 Niri Portal 屏幕共享，可按 Niri 文档单独准备 GNOME Portal，安装时也应跳过推荐包。 [Niri 屏幕共享文档](https://niri-wm.github.io/niri/Screencasting.html)
+
+已安装旧版的 Debian/Ubuntu 用户可以在仓库目录里更新：
+
+```sh
+git pull --ff-only
+./install.sh packages rofi desktop services
+```
+
+完成后注销并重新进入 Niri，让 Waybar 和 SwayNC 按新配置启动。Debian 13 可用 SwayNC 主题颜色，通知弹窗的 GTK 背景模糊需要 GTK 4.24 或更新版本。
 
 ## 1. 安装依赖
 

@@ -34,9 +34,11 @@ def check():
     print("Distribution:", release.get("PRETTY_NAME", distro))
     if distro not in ("arch", "fedora"):
         print("Checks are tailored to Arch Linux and Fedora.")
-    required = ("niri", "waybar", "rofi", "swaync", "swaybg", "kitty", "python3",
+    required = ("niri", "waybar", "swaync", "swaybg", "kitty", "python3",
                 "cliphist", "wl-paste", "wl-copy", "flock", "git")
     missing = [name for name in required if not shutil.which(name)]
+    if not (os.access(HOME / ".local/libexec/dusk-rofi/rofi", os.X_OK) or shutil.which("rofi")):
+        missing.append("rofi")
     print("Required commands:", ", ".join(missing) + " (missing)" if missing else "OK")
     optional = ("playerctl", "wpctl", "brightnessctl", "wdisplays", "nmcli",
                 "bluetoothctl", "fcitx5", "docker")
