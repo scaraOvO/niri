@@ -409,6 +409,9 @@ layer-rule {
 }
 
 include "wallpaper-palette.kdl" optional=true
+workspace "develop" {}
+workspace "browse" {}
+
 include "placement-active.kdl" optional=true
 include "scene-active.kdl" optional=true
 
@@ -444,3 +447,4 @@ layer-rule {
         noise 0.012
     }
 }
+

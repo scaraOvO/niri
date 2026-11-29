@@ -1,6 +1,3 @@
-workspace "browse" {}
-workspace "develop" {}
-
 window-rule {
     match app-id=r#"^(firefox|org\.mozilla\.firefox)$"#
     exclude title="^Picture-in-Picture$"
@@ -19,3 +16,4 @@ window-rule {
     open-on-workspace "develop"
     default-column-width { proportion 0.76; }
 }
+
