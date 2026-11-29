@@ -1,0 +1,9 @@
+{
+  "arch": "Arch.jpg",
+  "debian": "Debian.jpg",
+  "fedora": "Fedora.jpg",
+  "ubuntu": "Ubuntu.jpg",
+  "freebsd": "FreeBSD.jpg",
+  "default": "Linux.jpg"
+}
+

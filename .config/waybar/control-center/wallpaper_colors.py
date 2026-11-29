@@ -37,12 +37,14 @@ def wallpaper_path(config):
     except OSError:
         distro = None
     niri = config / "niri"
-    names = ("Ubuntu.jpg", "Arch.jpg") if distro == "ubuntu" else ("Arch.jpg",)
-    for name in ("system-wallpaper.jpg", "system-wallpaper.png", *names, "wanderer_coffee.jpg"):
+    wallpapers = read_json(niri / "wallpapers.json", {})
+    fallback = wallpapers.get("default", "Linux.jpg")
+    selected = wallpapers.get(distro, fallback)
+    for name in ("system-wallpaper.jpg", "system-wallpaper.png", selected, fallback):
         image = niri / name
         if image.is_file() and image.stat().st_size:
             return image
-    return niri / "Arch.jpg"
+    return niri / "system-wallpaper.jpg"
 
 
 def sample(config, state):
@@ -308,5 +310,6 @@ if __name__ == "__main__":
     import sys
 
     print(wallpaper_path(Path(sys.argv[1])))
+
 
 

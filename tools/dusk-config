@@ -98,16 +98,22 @@ def plan(repo, root, show_diff=False):
         if not manifest.is_file():
             raise ValueError("Run from a Dusk Git checkout or an installer archive.")
         tracked_paths = manifest.read_text().splitlines()
+    wallpaper_dir = repo / ".config/niri"
+    wallpaper_manifest = wallpaper_dir / "wallpapers.json"
+    wallpapers = json.loads(wallpaper_manifest.read_text()) if wallpaper_manifest.is_file() else {}
     distro = freedesktop_os_release().get("ID")
-    default_wallpaper = "niri/Ubuntu.jpg" if distro == "ubuntu" else "niri/Arch.jpg"
+    selected = wallpapers.get(distro, wallpapers.get("default"))
+    if selected and not (wallpaper_dir / selected).is_file():
+        selected = wallpapers["default"]
+    wallpaper_sources = {f"niri/{image}" for image in wallpapers.values()}
     changes = []
     for tracked in filter(None, tracked_paths):
         if not tracked.startswith(".config/") or ".." in Path(tracked).parts:
             raise ValueError(f"Invalid configuration path in installer: {tracked}")
         source = repo / tracked
         name = Path(tracked).relative_to(".config").as_posix()
-        if name in {"niri/Arch.jpg", "niri/Ubuntu.jpg"}:
-            if name != default_wallpaper:
+        if name in wallpaper_sources:
+            if name != f"niri/{selected}":
                 continue
             name = "niri/system-wallpaper.jpg"
         target = destination(root, name)
@@ -232,4 +238,5 @@ if __name__ == "__main__":
         raise SystemExit(main())
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         raise SystemExit(str(error))
+
 
