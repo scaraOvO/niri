@@ -2,6 +2,7 @@ from collections import defaultdict
 from colorsys import rgb_to_hls, hls_to_rgb
 from math import sqrt
 from pathlib import Path
+from platform import freedesktop_os_release
 import json
 
 STRENGTHS = {"soft": .48, "balanced": .83, "vivid": 1.15}
@@ -27,14 +28,25 @@ def save(path, content):
     return True
 
 
+def wallpaper_path(config):
+    custom = config / "waybar/control-center/wallpaper.png"
+    if custom.is_file() and custom.stat().st_size:
+        return custom
+    try:
+        distro = freedesktop_os_release().get("ID")
+    except OSError:
+        distro = None
+    niri = config / "niri"
+    names = ("Ubuntu.jpg", "Arch.jpg") if distro == "ubuntu" else ("Arch.jpg",)
+    for name in (*names, "system-wallpaper.png", "system-wallpaper.jpg", "wanderer_coffee.jpg"):
+        image = niri / name
+        if image.is_file() and image.stat().st_size:
+            return image
+    return niri / "Arch.jpg"
+
+
 def sample(config, state):
-    image = config / "waybar/control-center/wallpaper.png"
-    if not image.is_file():
-        image = config / "niri/system-wallpaper.png"
-    if not image.is_file():
-        image = config / "niri/system-wallpaper.jpg"
-    if not image.is_file():
-        image = config / "niri/wanderer_coffee.jpg"
+    image = wallpaper_path(config)
     try:
         info = image.stat()
     except OSError:
@@ -290,3 +302,10 @@ window#waybar.empty #window {{ background: transparent; border-color: transparen
 """
     files[config / "rofi/wallpaper-palette.rasi"] += f"\n* {{ surface: {rgba(surface, .68)}; }}\n"
     files[config / "kitty/wallpaper-palette.conf"] += "\nbackground_opacity 0.66\n"
+
+
+if __name__ == "__main__":
+    import sys
+
+    print(wallpaper_path(Path(sys.argv[1])))
+

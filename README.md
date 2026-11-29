@@ -41,6 +41,8 @@ git pull --ff-only
 
 完成后注销并重新进入 Niri，让 Waybar 和 SwayNC 按新配置启动。Debian 13 可用 SwayNC 主题颜色，通知弹窗的 GTK 背景模糊需要 GTK 4.24 或更新版本。
 
+默认壁纸在 `.config/niri/`。Ubuntu 使用 `Ubuntu.jpg`，其他发行版使用 `Arch.jpg`。在控制中心选择的个人壁纸优先，点击「恢复系统默认」即可切回。
+
 ## 1. 安装依赖
 
 完整配置以 **Niri 26.04、Waybar 0.16、Rofi 2.1.1（Wayland）、SwayNC 0.12.6** 为验证基线。Niri 的背景模糊依赖 26.04 或更新版本。下列包名按发行版区分。桌面实机验证环境为 Arch Linux。
@@ -449,3 +451,4 @@ notify-send '通知预览' '标题和正文均居中'
   install -Dm755 build/hyprlock "$HOME/.local/libexec/dusk-hyprlock/hyprlock"
 )
 ```
+

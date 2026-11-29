@@ -709,11 +709,8 @@ class ControlCenter(Gtk.Application):
             active = self.wallpaper_state.read_text().strip()
         except OSError:
             active = ""
-        default_wall = appearance.CONFIG / "niri"
-        if not (HERE / "wallpaper.png").exists() and not any(
-            (default_wall / f"system-wallpaper.{extension}").exists() for extension in ("png", "jpg")
-        ):
-            active = str(self.gallery_path / "wanderer_coffee.jpg")
+        if not active:
+            active = str(wallpaper_colors.wallpaper_path(appearance.CONFIG))
         for filename, card in self.gallery_index.items():
             style = card.get_style_context()
             if filename == active:
@@ -1001,3 +998,4 @@ class ControlCenter(Gtk.Application):
 
 if __name__ == "__main__":
     raise SystemExit(ControlCenter().run(sys.argv))
+
