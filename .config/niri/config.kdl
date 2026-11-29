@@ -371,7 +371,7 @@ window-rule {
 }
 
 layer-rule {
-    match namespace="^dusk-control$"
+    match namespace="^dusk-(control|daily)$"
     geometry-corner-radius 24
 
     background-effect {
@@ -436,7 +436,7 @@ window-rule {
 }
 
 layer-rule {
-    match namespace="^dusk-(hotkeys|daily)$"
+    match namespace="^dusk-hotkeys$"
     geometry-corner-radius 25
     background-effect {
         blur true

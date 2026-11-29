@@ -1,7 +1,9 @@
+from pathlib import Path
 import subprocess
 from threading import Thread
 
-from hotkeys import Gtk, Gdk, GtkLayerShell, style, label
+from hotkeys import Gtk, Gdk, GtkLayerShell, label
+import appearance
 from gi.repository import GLib
 
 from popup_motion import PopupMotion
@@ -20,6 +22,8 @@ class DailyWindow(Gtk.Application):
             return
         self.window = Gtk.ApplicationWindow(application=self)
         self.window.set_decorated(False)
+        self.window.set_name("dusk-control")
+        self.window.get_style_context().add_class("dusk-storage")
         self.window.set_visual(self.window.get_screen().get_rgba_visual())
         GtkLayerShell.init_for_window(self.window)
         GtkLayerShell.set_namespace(self.window, "dusk-daily")
@@ -31,14 +35,18 @@ class DailyWindow(Gtk.Application):
         GtkLayerShell.set_margin(self.window, GtkLayerShell.Edge.TOP, 59)
         GtkLayerShell.set_margin(self.window, GtkLayerShell.Edge.RIGHT, 112)
         self.window.set_default_size(1, 1)
-        self.provider = style()
+        self.provider = Gtk.CssProvider()
+        self.theme_revision = None
+        self.reload_theme()
+        theme_timer = GLib.timeout_add_seconds(1, self.reload_theme)
+        self.window.connect("destroy", lambda *_: GLib.source_remove(theme_timer))
         Gtk.StyleContext.add_provider_for_screen(self.window.get_screen(), self.provider,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        self.frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, name="hotkeys")
+        self.frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, name="frame")
         self.frame.set_size_request(410, 256)
         self.motion = PopupMotion(self.window, self.frame, 225, grow_width=False)
         header = Gtk.Box(spacing=8)
-        header.pack_start(label("可移动存储", "title"), True, True, 0)
+        header.pack_start(label("可移动存储", "storage-title"), True, True, 0)
         close = Gtk.Button(label="关闭")
         close.connect("clicked", lambda *_: self.motion.close())
         header.pack_end(close, False, False, 0)
@@ -49,6 +57,16 @@ class DailyWindow(Gtk.Application):
         self.window.connect("key-press-event", self.keys)
         self.storage()
         self.motion.show()
+
+    def reload_theme(self):
+        here = Path(__file__).resolve().parent
+        mode = appearance.effective()
+        revision = (mode, (here / "wallpaper-palette.css").stat().st_mtime_ns)
+        if revision != self.theme_revision:
+            self.provider.load_from_path(str(here / "style.css"))
+            self.window.get_settings().set_property("gtk-application-prefer-dark-theme", mode == "dark")
+            self.theme_revision = revision
+        return True
 
     def keys(self, _window, event):
         if event.keyval == Gdk.KEY_Escape:
@@ -83,10 +101,10 @@ class DailyWindow(Gtk.Application):
             self.devices.pack_start(label("当前没有可移动存储设备", "muted"), False, False, 0)
         for disk in disks:
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-            card.get_style_context().add_class("group")
+            card.get_style_context().add_class("slider-card")
             name = (disk.get("model") or disk["path"]).strip()
             gigabytes = disk["size"] / 1_000_000_000
-            card.pack_start(label(f"{name} · {gigabytes:.1f} GB", "group-title"), False, False, 0)
+            card.pack_start(label(f"{name} · {gigabytes:.1f} GB", "track"), False, False, 0)
             for volume in children(disk):
                 mounts = [path for path in volume.get("mountpoints", []) if path]
                 if not volume.get("fstype") and not mounts:

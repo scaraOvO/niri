@@ -3,3 +3,5 @@
 @import url("wallpaper-palette.css");
 
 #dusk-control #sidebar button.selected { border-left-color: transparent; }
+
+#dusk-control.dusk-storage .storage-title { font-size: 20px; font-weight: 700; }
