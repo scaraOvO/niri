@@ -5,6 +5,10 @@ from pathlib import Path
 import time
 from urllib.request import Request, urlopen
 
+import gi
+
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
 from weather import weather_condition
@@ -63,6 +67,50 @@ def map_tiles(latitude, longitude, width=300, height=210, zoom=10):
 class WeatherView:
     def __init__(self, result):
         self.weather_result = result
+        self.values = {}
+        self.ranges = {}
+        self.map_card = None
+        self.map_location = None
+
+    def changing_number(self, key, value, style):
+        old = self.values.get(key)
+        self.values[key] = value
+        if old is None or old == value:
+            return label(value, style)
+        stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_UP,
+                          transition_duration=210)
+        stack.add_named(label(old, style), "old")
+        stack.add_named(label(value, style), "current")
+
+        def begin(widget, _clock):
+            widget.set_visible_child_name("current")
+            return False
+
+        stack.add_tick_callback(begin)
+        return stack
+
+    def range_track(self, day, start, end):
+        track = Gtk.DrawingArea()
+        track.set_size_request(95, 19)
+        old = self.ranges.get(day, (start, end))
+        self.ranges[day] = start, end
+        endpoints = list(old)
+        track.connect("draw", lambda widget, cr: self.draw_range(widget, cr, *endpoints))
+        if tuple(old) != (start, end):
+            started = GLib.get_monotonic_time()
+
+            def frame(widget, clock):
+                progress = min(1, max(0, (clock.get_frame_time() - started) / 280000))
+                ease = 1 - (1 - progress) ** 3
+                endpoints[:] = [a + (b - a) * ease for a, b in zip(old, (start, end))]
+                widget.queue_draw()
+                return progress < 1
+
+            if track.get_settings().get_property("gtk-enable-animations"):
+                track.add_tick_callback(frame)
+            else:
+                endpoints[:] = [start, end]
+        return track
 
     @staticmethod
     def put(container, *widgets):
@@ -70,12 +118,20 @@ class WeatherView:
             container.pack_start(widget, False, False, 0)
 
     def render(self, place, now, daily):
+        location = (place["latitude"], place["longitude"])
+        same_city = location == self.map_location and self.map_card is not None
+        if same_city:
+            parent = self.map_card.get_parent()
+            if parent:
+                parent.remove(self.map_card)
         for child in self.weather_result.get_children():
             child.destroy()
         glyph, condition = weather_condition(now["weather_code"])
         hero = Gtk.Box(spacing=16)
         hero.get_style_context().add_class("weather-hero")
-        hero.pack_start(label(f"{glyph}  {now['temperature_2m']:.0f}°", "temperature"), False, False, 0)
+        temperature = row(label(glyph, "temperature"), self.changing_number(
+            "temperature", f"{now['temperature_2m']:.0f}°", "temperature"))
+        hero.pack_start(temperature, False, False, 0)
         summary = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         locality = " · ".join(dict.fromkeys(filter(None, [place["name"], place.get("admin1"), place.get("country")])))
         self.put(summary, label(locality, "track"), label(f"{condition}   体感 {now['apparent_temperature']:.0f}°", "muted"))
@@ -98,9 +154,7 @@ class WeatherView:
             name = label(f"{weekday}   {symbol}")
             name.set_size_request(75, -1)
             name.set_tooltip_text(description)
-            track = Gtk.DrawingArea()
-            track.set_size_request(95, 19)
-            track.connect("draw", self.draw_range, (minimum-low)/span, (maximum-low)/span)
+            track = self.range_track(daily["time"][index], (minimum-low)/span, (maximum-low)/span)
             low_text = label(f"{minimum:.0f}°", "muted")
             low_text.set_size_request(28, -1)
             item = row(name, low_text)
@@ -112,7 +166,11 @@ class WeatherView:
             forecast.pack_start(item, True, True, 0)
         forecast_layout = Gtk.Box(spacing=12)
         forecast_layout.pack_start(forecast, True, True, 0)
-        forecast_layout.pack_start(self.weather_map(latitude, longitude, map_url), False, False, 0)
+        if not same_city:
+            self.map_card = self.weather_map(latitude, longitude, map_url, self.map_location is not None)
+            self.map_location = location
+        forecast_layout.pack_start(self.map_card, False, False, 0)
+        self.ranges = {day: self.ranges[day] for day in daily["time"] if day in self.ranges}
         self.put(self.weather_result, forecast_layout)
 
         metrics = Gtk.Grid(column_spacing=24, row_spacing=10, column_homogeneous=True)
@@ -124,7 +182,8 @@ class WeatherView:
         )):
             tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
             tile.get_style_context().add_class("weather-metric")
-            self.put(tile, label(title, "muted"), label(value, "metric-value"))
+            number = self.changing_number("wind", value, "metric-value") if index == 1 else label(value, "metric-value")
+            self.put(tile, label(title, "muted"), number)
             metrics.attach(tile, index, 0, 1, 1)
         self.put(self.weather_result, metrics, self.sunlight(daily, now["time"]), label(f"更新 {now['time'].split('T')[-1]} · Open-Meteo", "muted"))
         self.weather_result.show_all()
@@ -187,12 +246,12 @@ class WeatherView:
         cr.stroke()
         return False
 
-    def weather_map(self, latitude, longitude, url):
+    def weather_map(self, latitude, longitude, url, fade=False):
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
         card.get_style_context().add_class("weather-map")
         canvas = Gtk.DrawingArea()
         canvas.set_size_request(300, 210)
-        state = {"tiles": [], "message": "正在加载地图…"}
+        state = {"tiles": [], "opacity": 1, "message": "正在加载地图…"}
 
         def draw(widget, cr):
             cr.save()
@@ -209,7 +268,7 @@ class WeatherView:
             cr.paint()
             for x, y, tile in state["tiles"]:
                 Gdk.cairo_set_source_pixbuf(cr, tile, x, y)
-                cr.paint()
+                cr.paint_with_alpha(state["opacity"])
             if state["tiles"]:
                 x, y = 150, 105
                 cr.set_source_rgb(1, .91, .82)
@@ -243,6 +302,16 @@ class WeatherView:
                     loader.close()
                     tiles.append((x, y, loader.get_pixbuf()))
                 state["tiles"] = tiles
+                if fade and canvas.get_settings().get_property("gtk-enable-animations"):
+                    started = GLib.get_monotonic_time()
+                    state["opacity"] = 0
+
+                    def frame(widget, clock):
+                        state["opacity"] = min(1, max(0, (clock.get_frame_time() - started) / 240000))
+                        widget.queue_draw()
+                        return state["opacity"] < 1
+
+                    canvas.add_tick_callback(frame)
             except (GLib.Error, ValueError, OSError):
                 state["message"] = "地图暂不可用，可在浏览器打开。"
             canvas.queue_draw()

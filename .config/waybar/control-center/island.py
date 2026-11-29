@@ -6,7 +6,6 @@ import json
 import os
 import shutil
 import socket
-import signal
 import time
 from threading import Thread
 
@@ -37,6 +36,7 @@ def cycle(amount, available):
     page = available[(available.index(current_page(available)) + amount) % len(available)]
     temporary = MODE_FILE.with_name(f"{MODE_FILE.name}.{os.getpid()}.tmp")
     temporary.write_text(page)
+    MODE_FILE.with_name("island-scroll-direction").write_text(str(amount))
     temporary.replace(MODE_FILE)
 
 
@@ -120,8 +120,73 @@ def expanded():
         return False
 
 
-def refresh_waybar():
-    appearance.notify("pkill", f"-{signal.SIGRTMIN + 12}", "-u", str(os.getuid()), "-x", "waybar")
+def emit(payload):
+    print(json.dumps(payload, ensure_ascii=False), flush=True)
+
+
+def status_stream():
+    shown_page = previous = None
+    caption = old_caption = ""
+    next_update = 0
+    while True:
+        now = time.monotonic()
+        if now >= next_update:
+            usage = available_usage()
+            next_update = now + 1
+            update_caption = True
+        else:
+            update_caption = False
+        page = current_page(pages(usage))
+        if page != shown_page:
+            old_caption = caption
+            caption = waybar_text(page, usage)
+            try:
+                direction = int(MODE_FILE.with_name("island-scroll-direction").read_text())
+            except (OSError, ValueError):
+                direction = 1
+            started = now if shown_page is not None else now - 1
+            shown_page = page
+        elif update_caption:
+            caption = waybar_text(page, usage)
+        fraction = min(1, (now - started) / .20)
+        markup = caption
+        if fraction < 1:
+            if fraction < .35 and old_caption:
+                phase = fraction / .35
+                rise = round(direction * 4500 * phase)
+                alpha = round(65535 * (1 - .60 * phase))
+                animated = old_caption
+            else:
+                phase = max(0, (fraction - .35) / .65)
+                rise = round(direction * -5800 * (1 - phase) ** 2)
+                alpha = round(65535 * (.48 + .52 * phase))
+                animated = caption
+            markup = f'<span rise="{rise}" alpha="{alpha}">{animated}</span>'
+        payload = {"text": markup, "class": "expanded" if expanded() else "compact"}
+        if payload != previous:
+            emit(payload)
+            previous = payload
+        time.sleep(.045 if fraction < 1 else .095)
+
+
+def sharing_stream():
+    active = previous = False
+    leaving = 0
+    next_probe = 0
+    while True:
+        now = time.monotonic()
+        if now >= next_probe:
+            found = bool(active_casts())
+            if active and not found:
+                leaving = now + .23
+            active = found
+            next_probe = now + .35
+        state = "active" if active else "leaving" if now < leaving else ""
+        if state != previous:
+            emit({"text": "\u25cf" if state else "", "class": state,
+                  "tooltip": "\u5c4f\u5e55\u5171\u4eab\u4e0e\u5f55\u5236" if active else ""})
+            previous = state
+        time.sleep(.06 if state == "leaving" else .16)
 
 
 def show_panel(show_sharing=False):
@@ -182,7 +247,6 @@ def show_panel(show_sharing=False):
             self.content.set_no_show_all(True)
             self.panel.show_all()
             marker().write_text(str(os.getpid()))
-            refresh_waybar()
             GLib.idle_add(self.reveal)
             GLib.timeout_add_seconds(1, self.refresh)
 
@@ -232,7 +296,6 @@ def show_panel(show_sharing=False):
             try:
                 if marker().read_text() == str(os.getpid()):
                     marker().unlink()
-                    refresh_waybar()
             except OSError:
                 pass
 
@@ -313,7 +376,6 @@ def show_panel(show_sharing=False):
                 query.set_sensitive(True)
                 if data:
                     search.set_active(False)
-                    refresh_waybar()
                 render(data or cached_weather().get("data"), error)
                 return False
 
@@ -509,8 +571,12 @@ def show_panel(show_sharing=False):
 
 if __name__ == "__main__":
     parser = ArgumentParser()
-    parser.add_argument("action", choices=("status", "next", "previous", "panel", "sharing", "sharing-panel"))
+    parser.add_argument("action", choices=("status", "next", "previous", "panel", "sharing", "sharing-panel", "status-stream", "sharing-stream"))
     args = parser.parse_args()
+    if args.action == "status-stream":
+        status_stream()
+    if args.action == "sharing-stream":
+        sharing_stream()
     if args.action in ("panel", "sharing-panel"):
         raise SystemExit(show_panel(show_sharing=args.action == "sharing-panel"))
     if args.action == "sharing":

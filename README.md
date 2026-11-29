@@ -156,12 +156,14 @@ ZIM_HOME="$HOME/.zim" zsh -c 'source "$ZIM_HOME/zimfw.zsh" install'
 
 | 入口 | 功能 |
 | --- | --- |
+| `Super+Shift+/` | 打开中文快捷键速查 |
 | `Super+T` | 打开 Kitty |
 | `Super+D` | 打开 Rofi，按 `Esc` 关闭 |
 | `Super+N` | 打开通知中心 |
 | `Super+Shift+N` | 切换勿扰 |
 | `Super+Shift+O` | 显示或隐藏桌面小组件 |
 | `Super+Ctrl+O` | 进入或退出桌面小组件编辑模式 |
+| `Super+Shift+Z` | 停靠 Kitty 到屏幕左侧，再按恢复 |
 | `Super+Z` | 展开或收起临时终端 |
 | `Super+Ctrl+Space` | 跨工作区搜索窗口 |
 | `Super+Ctrl+F8` | 打开显示器预设 |
@@ -308,6 +310,7 @@ sudo dnf install gcc meson ninja-build pkgconf-pkg-config flex bison curl git \
   cd rofi-2.1.1
   cp "$repo/.config/rofi/ext-background-effect-v1.xml" protocols/
   git apply "$repo/.config/rofi/wayland-opening.patch"
+  git apply "$repo/.config/rofi/list-motion.patch"
   meson setup build -Dxcb=disabled -Dwayland=enabled -Dcheck=disabled
   meson compile -C build
   meson test -C build --no-rebuild
@@ -347,6 +350,7 @@ Debian、Ubuntu 或 Fedora 使用同一套构建命令。先安装对应的开�
   tar -xzf swaync-0.12.6.tar.gz
   cd SwayNotificationCenter-0.12.6
   git apply "$repo/.config/swaync/popup-center.patch"
+  git apply "$repo/.config/swaync/popup-motion.patch"
   meson setup build --sysconfdir=/etc -Dman-pages=false
   meson compile -C build
   install -Dm755 build/src/swaync "$HOME/.local/libexec/dusk-swaync/swaync"
@@ -362,3 +366,41 @@ notify-send '通知预览' '标题和正文均居中'
 ```
 
 若通过 Niri 直接启动 SwayNC，可使用 `spawn-at-startup "sh" "-c" "exec \"$HOME/.config/swaync/launch\""` 调用同一个启动脚本。
+
+### Waybar 工作区色块动画
+
+使用 Waybar 0.16.0 源码和对应版本的构建依赖。Arch 下此步还需要 `glib2-devel`，它提供 `gdbus-codegen`。从本仓库根目录运行。
+
+```sh
+(
+  set -eu
+  repo=$(pwd -P)
+  build_dir=$(mktemp -d)
+  git clone --depth=1 --branch 0.16.0 https://github.com/Alexays/Waybar.git "$build_dir/Waybar"
+  cd "$build_dir/Waybar"
+  git apply "$repo/.config/waybar/workspace-motion.patch"
+  meson setup build -Dman-pages=disabled -Dcava=disabled
+  meson compile -C build waybar
+  install -Dm755 build/waybar "$HOME/.local/libexec/dusk-waybar/waybar"
+)
+```
+
+重新登录 Niri 后，顶栏启动脚本优先使用此构建。
+
+### Hyprlock 分段入场与密码错误反馈
+
+先安装发行版的 Hyprlock 以获取 PAM 配置和运行依赖。Arch 下构建还需要 `cmake`、`ninja`、`hyprwayland-scanner` 和 Wayland 开发工具。从本仓库根目录运行。
+
+```sh
+(
+  set -eu
+  repo=$(pwd -P)
+  build_dir=$(mktemp -d)
+  git clone --depth=1 --branch v0.9.7 https://github.com/hyprwm/hyprlock.git "$build_dir/hyprlock"
+  cd "$build_dir/hyprlock"
+  git apply "$repo/.config/hypr/lock-motion.patch"
+  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+  cmake --build build
+  install -Dm755 build/hyprlock "$HOME/.local/libexec/dusk-hyprlock/hyprlock"
+)
+```

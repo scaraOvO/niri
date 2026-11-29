@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from itertools import islice
-from math import exp, pi
+from math import cos, exp, pi
 from pathlib import Path
 import json
 import os
@@ -83,6 +83,7 @@ class ExpressiveTrack(Gtk.Overlay):
 
     def press(self, _scale, _event, pressed):
         self.pressed = pressed
+        self.release_frame = None if pressed else (GLib.get_monotonic_time(), self.emphasis)
         self.queue_motion()
         return False
 
@@ -102,7 +103,20 @@ class ExpressiveTrack(Gtk.Overlay):
         self.previous_frame = time
         target = self.scale.get_value() / 100
         pressed = float(self.pressed)
-        self.position += (target - self.position) * (1 - exp(-elapsed * (38 if self.pressed else 22)))
+        if self.pressed:
+            self.position = target
+        else:
+            self.position += (target - self.position) * (1 - exp(-elapsed * 22))
+        release = getattr(self, "release_frame", None)
+        if release is not None and not self.pressed:
+            started, amplitude = release
+            progress = max(0, (time - started) / 220000)
+            if progress < 1:
+                self.emphasis = amplitude * exp(-4 * progress) * cos(2 * pi * progress)
+                self.canvas.queue_draw()
+                return True
+            self.release_frame = None
+            self.emphasis = 0
         self.emphasis += (pressed - self.emphasis) * (1 - exp(-elapsed * 26))
         settled = abs(self.position-target) < .001 and abs(self.emphasis-pressed) < .006
         if settled:
@@ -265,7 +279,15 @@ class ControlCenter(Gtk.Application):
         outer.pack_start(body, True, True, 0)
         sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         sidebar.set_name("sidebar")
-        body.pack_start(sidebar, False, False, 0)
+        self.nav_overlay = Gtk.Overlay()
+        self.nav_overlay.add(sidebar)
+        self.nav_marker = Gtk.DrawingArea()
+        self.nav_marker.connect("draw", self.draw_nav_marker)
+        self.nav_overlay.add_overlay(self.nav_marker)
+        self.nav_overlay.set_overlay_pass_through(self.nav_marker, True)
+        self.nav_offset = None
+        self.nav_tick = None
+        body.pack_start(self.nav_overlay, False, False, 0)
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.NONE, transition_duration=235)
         body.pack_start(self.stack, True, True, 0)
         self.tabs = {}
@@ -307,7 +329,7 @@ class ControlCenter(Gtk.Application):
         changed_page = previous in names and previous != ident
         if changed_page:
             forward = names.index(ident) > names.index(previous)
-            direction = Gtk.StackTransitionType.SLIDE_UP if forward else Gtk.StackTransitionType.SLIDE_DOWN
+            direction = Gtk.StackTransitionType.SLIDE_LEFT if forward else Gtk.StackTransitionType.SLIDE_RIGHT
             self.stack.set_transition_type(direction)
         self.stack.set_visible_child_name(ident)
         if changed_page:
@@ -315,10 +337,56 @@ class ControlCenter(Gtk.Application):
         for name, tab in self.tabs.items():
             style = tab.get_style_context()
             style.add_class("selected") if name == ident else style.remove_class("selected")
+        self.animate_nav(ident)
         if ident == "wallpaper":
             self.refresh_gallery()
         if hasattr(self, "track"):
             self.refresh()
+
+    def draw_nav_marker(self, _widget, cr):
+        tab = self.tabs.get(self.stack.get_visible_child_name())
+        if tab is None:
+            return False
+        allocation = tab.get_allocation()
+        point = tab.translate_coordinates(self.nav_marker, 0, 0)
+        if point is None:
+            return False
+        if self.nav_tick is None:
+            self.nav_offset = point[1]
+        y = self.nav_offset if self.nav_offset is not None else point[1]
+        color = tab.get_style_context().get_color(tab.get_state_flags())
+        cr.set_source_rgba(color.red, color.green, color.blue, color.alpha)
+        cr.rectangle(0, y, 2, allocation.height)
+        cr.fill()
+        return False
+
+    def animate_nav(self, ident):
+        tab = self.tabs[ident]
+        point = tab.translate_coordinates(self.nav_marker, 0, 0)
+        if self.nav_tick is not None:
+            self.nav_marker.remove_tick_callback(self.nav_tick)
+            self.nav_tick = None
+        if point is None:
+            self.nav_offset = None
+            self.nav_marker.queue_draw()
+            return
+        target = point[1]
+        initial = self.nav_offset if self.nav_offset is not None else target
+        self.nav_offset = target
+        self.nav_marker.queue_draw()
+        if initial == target or not self.window.get_settings().get_property("gtk-enable-animations"):
+            return
+        start = GLib.get_monotonic_time()
+
+        def tick(widget, clock):
+            progress = min(1, max(0, (clock.get_frame_time() - start) / 220000))
+            self.nav_offset = initial + (target - initial) * (1 - (1 - progress) ** 3)
+            widget.queue_draw()
+            if progress >= 1:
+                self.nav_tick = None
+            return progress < 1
+
+        self.nav_tick = self.nav_marker.add_tick_callback(tick)
 
     def fade_page(self, page):
         previous = getattr(self, "page_fade", None)

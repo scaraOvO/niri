@@ -21,3 +21,20 @@
   font-weight: normal;
 }
 #custom-sharing:hover { color: #ff8992; }
+
+#workspaces.dusk-motion button.active {
+  background: transparent;
+  transition: color 120ms ease-out;
+}
+
+@keyframes share-appear {
+  0%   { opacity: 0; min-width: 22px; }
+  70%  { opacity: 1; min-width: 39px; }
+  100% { opacity: 1; min-width: 34px; }
+}
+@keyframes share-disappear {
+  from { opacity: 1; min-width: 34px; }
+  to   { opacity: 0; min-width: 22px; }
+}
+#custom-sharing.active { animation: share-appear 210ms ease-out; }
+#custom-sharing.leaving { animation: share-disappear 205ms ease-in forwards; }

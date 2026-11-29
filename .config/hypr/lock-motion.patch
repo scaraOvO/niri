@@ -1,0 +1,111 @@
+--- a/src/renderer/Renderer.cpp
++++ b/src/renderer/Renderer.cpp
+@@ -219,7 +219,10 @@
+     // render widgets
+     const auto WIDGETS = getOrCreateWidgetsFor(surf);
+     for (auto& w : WIDGETS) {
+-        feedback.needsFrame = w->draw({opacity->value()}) || feedback.needsFrame;
++        const float alpha = opacity->value();
++        const float progress = w->stageEntrance ? std::clamp((alpha - .34f) / .66f, 0.f, 1.f) : alpha;
++        const float distance = w->stageEntrance ? -12.f * (1.f - progress) : 0.f;
++        feedback.needsFrame = w->draw({progress, distance}) || feedback.needsFrame;
+     }
+ 
+     glDisable(GL_BLEND);
+@@ -418,7 +421,9 @@
+                 continue;
+             }
+ 
+-            widgets[surf.m_outputID].back()->configure(c.values, POUTPUT);
++            auto& widget = widgets[surf.m_outputID].back();
++            widget->stageEntrance = std::any_cast<Hyprlang::INT>(c.values.at("zindex")) == 3;
++            widget->configure(c.values, POUTPUT);
+         }
+     }
+ 
+--- a/src/renderer/widgets/IWidget.hpp
++++ b/src/renderer/widgets/IWidget.hpp
+@@ -16,8 +16,10 @@
+   public:
+     struct SRenderData {
+         float opacity = 1;
++        double entranceY = 0;
+     };
+ 
++    bool stageEntrance = false;
+     virtual ~IWidget() = default;
+ 
+     virtual void configure(const std::unordered_map<std::string, std::any>& prop, const SP<COutput>& pOutput) = 0;
+--- a/src/renderer/widgets/Label.cpp
++++ b/src/renderer/widgets/Label.cpp
+@@ -145,7 +145,7 @@
+     // calc pos
+     pos = posFromHVAlign(viewport, asset->m_vSize, configPos, halign, valign, m_angle);
+ 
+-    CBox box = {pos.x, pos.y, asset->m_vSize.x, asset->m_vSize.y};
++    CBox box = {pos.x, pos.y + data.entranceY, asset->m_vSize.x, asset->m_vSize.y};
+     box.rot  = m_angle;
+     g_pRenderer->renderTexture(box, *asset, data.opacity * m_alpha);
+ 
+--- a/src/renderer/widgets/Image.cpp
++++ b/src/renderer/widgets/Image.cpp
+@@ -200,7 +200,7 @@
+     pos = posFromHVAlign(viewport, tex->m_vSize, configPos, halign, valign, angle);
+ 
+     texbox.x = pos.x;
+-    texbox.y = pos.y;
++    texbox.y = pos.y + data.entranceY;
+ 
+     texbox.round();
+     texbox.rot = angle;
+--- a/src/renderer/widgets/PasswordInputField.cpp
++++ b/src/renderer/widgets/PasswordInputField.cpp
+@@ -193,8 +193,18 @@
+     updateWidth();
+     updateHiddenInputState();
+ 
+-    CBox        inputFieldBox = {pos, size->value()};
+-    CBox        outerBox      = {pos - Vector2D{outThick, outThick}, size->value() + Vector2D{outThick * 2, outThick * 2}};
++    const auto now = std::chrono::steady_clock::now();
++    const int failedAttempts = g_pAuth->getFailedAttempts();
++    if (displayFail && failedAttempts != animatedFailure) {
++        animatedFailure = failedAttempts;
++        shakeStart = now;
++    }
++    const double phase = std::chrono::duration<double>(now - shakeStart).count() / .31;
++    const bool shaking = phase < 1. && stageEntrance;
++    const double shake = shaking ? 10. * std::sin(phase * 4. * std::acos(-1.)) * (1. - phase) : 0.;
++    const Vector2D animatedPos = pos + Vector2D{shake, data.entranceY};
++    CBox        inputFieldBox = {animatedPos, size->value()};
++    CBox        outerBox      = {animatedPos - Vector2D{outThick, outThick}, size->value() + Vector2D{outThick * 2, outThick * 2}};
+ 
+     SRenderData shadowData = data;
+     shadowData.opacity *= fade.a->value();
+@@ -324,7 +334,7 @@
+             forceReload = true;
+     }
+ 
+-    return redrawShadow || forceReload;
++    return redrawShadow || forceReload || shaking;
+ }
+ 
+ void CPasswordInputField::updatePlaceholder() {
+--- a/src/renderer/widgets/PasswordInputField.hpp
++++ b/src/renderer/widgets/PasswordInputField.hpp
+@@ -1,5 +1,7 @@
+ #pragma once
+ 
++#include <chrono>
++
+ #include "IWidget.hpp"
+ #include "../../defines.hpp"
+ #include "../../helpers/Color.hpp"
+@@ -34,6 +36,8 @@
+ 
+   private:
+     AWP<CPasswordInputField> m_self;
++    int animatedFailure = 0;
++    std::chrono::steady_clock::time_point shakeStart;
+ 
+     void                     updateDots();
+     void                     updateFade();

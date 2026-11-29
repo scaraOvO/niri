@@ -1,0 +1,150 @@
+--- a/include/widgets/widget-internal.h
++++ b/include/widgets/widget-internal.h
+@@ -54,6 +54,7 @@
+  * Data structure holding the internal state of the Widget
+  */
+ struct _widget {
++  gboolean dusk_skip_background;
+   /** The type of the widget */
+   WidgetType type;
+   /** X position relative to parent */
+--- a/source/widgets/widget.c
++++ b/source/widgets/widget.c
+@@ -243,7 +243,7 @@
+ 
+     cairo_set_source_rgba(d, 1.0, 1.0, 1.0, 1.0);
+     rofi_theme_get_color(wid, "background-color", d);
+-    cairo_fill_preserve(d);
++    if (!wid->dusk_skip_background) cairo_fill_preserve(d);
+     if (rofi_theme_get_image(wid, "background-image", d)) {
+       cairo_fill_preserve(d);
+     }
+--- a/source/widgets/listview.c
++++ b/source/widgets/listview.c
+@@ -63,10 +63,17 @@
+   textbox *textbox;
+   textbox *index;
+   icon *icon;
++  guint dusk_label_hash;
++  gint64 dusk_label_appeared;
+ } _listview_row;
+ 
+ struct _listview {
+   widget widget;
++  gboolean dusk_initialized;
++  double dusk_x, dusk_y, dusk_origin_x, dusk_origin_y;
++  int dusk_target_x, dusk_target_y;
++  unsigned int dusk_offset, dusk_count;
++  gint64 dusk_movement_start;
+ 
+   RofiOrientation type;
+ 
+@@ -449,6 +456,48 @@
+   }
+ }
+ 
++static gboolean dusk_refresh_list(gpointer data) {
++  (void)data;
++  rofi_view_queue_redraw();
++  return G_SOURCE_REMOVE;
++}
++
++static void dusk_draw_selection(listview *lv, widget *row, cairo_t *draw,
++                                unsigned int offset) {
++  gint64 now = g_get_monotonic_time();
++  gboolean stable = lv->dusk_initialized && lv->dusk_offset == offset &&
++                    lv->dusk_count == lv->req_elements;
++  if (!stable || row->x != lv->dusk_target_x || row->y != lv->dusk_target_y) {
++    lv->dusk_origin_x = stable ? lv->dusk_x : row->x;
++    lv->dusk_origin_y = stable ? lv->dusk_y : row->y;
++    lv->dusk_target_x = row->x;
++    lv->dusk_target_y = row->y;
++    lv->dusk_movement_start = stable ? now : now - 180000;
++  }
++  lv->dusk_initialized = TRUE;
++  lv->dusk_offset = offset;
++  lv->dusk_count = lv->req_elements;
++  double fraction = MIN(1., (now - lv->dusk_movement_start) / 160000.);
++  double rest = 1. - fraction;
++  lv->dusk_x = row->x + (lv->dusk_origin_x - row->x) * rest * rest * rest;
++  lv->dusk_y = row->y + (lv->dusk_origin_y - row->y) * rest * rest * rest;
++  if (fraction < 1.) g_timeout_add(16, dusk_refresh_list, NULL);
++
++  double x = lv->dusk_x, y = lv->dusk_y;
++  double right = x + row->w, bottom = y + row->h;
++  double radius = MIN(15., MIN(row->w, row->h) / 2.);
++  cairo_save(draw);
++  cairo_new_sub_path(draw);
++  cairo_arc(draw, right - radius, y + radius, radius, -G_PI_2, 0);
++  cairo_arc(draw, right - radius, bottom - radius, radius, 0, G_PI_2);
++  cairo_arc(draw, x + radius, bottom - radius, radius, G_PI_2, G_PI);
++  cairo_arc(draw, x + radius, y + radius, radius, G_PI, 3 * G_PI_2);
++  cairo_close_path(draw);
++  rofi_theme_get_color(row, "background-color", draw);
++  cairo_fill(draw);
++  cairo_restore(draw);
++}
++
+ static void listview_draw(widget *wid, cairo_t *draw) {
+   unsigned int offset = 0;
+   listview *lv = (listview *)wid;
+@@ -541,16 +590,53 @@
+           widget_resize(WIDGET(lv->boxes[i].box), element_width,
+                         lv->element_height);
+         }
+-        update_element(lv, i, i + offset, TRUE);
+-        widget_draw(WIDGET(lv->boxes[i].box), draw);
+       }
+       lv->rchanged = FALSE;
+-    } else {
+-      for (unsigned int i = 0; i < max; i++) {
+-        update_element(lv, i, i + offset, TRUE);
+-        widget_draw(WIDGET(lv->boxes[i].box), draw);
++    }
++    gboolean animate = g_getenv("DUSK_ROFI_ANIMATE") != NULL &&
++                       lv->selected >= offset && lv->selected - offset < max;
++    gboolean fade_rows = animate && lv->dusk_initialized && lv->dusk_offset == offset;
++    GHashTable *previous = fade_rows ? g_hash_table_new(g_direct_hash, g_direct_equal) : NULL;
++    if (previous) {
++      for (unsigned int i = 0; i < MIN(lv->cur_elements, lv->dusk_count); i++)
++        if (lv->boxes[i].dusk_label_hash)
++          g_hash_table_add(previous, GUINT_TO_POINTER(lv->boxes[i].dusk_label_hash));
++    }
++    gint64 now = g_get_monotonic_time();
++    for (unsigned int i = 0; i < max; i++) {
++      _listview_row *item = &lv->boxes[i];
++      widget *row = WIDGET(item->box);
++      update_element(lv, i, i + offset, TRUE);
++      row->dusk_skip_background = animate && i + offset == lv->selected;
++      if (animate) {
++        g_autofree char *label = textbox_get_text(item->textbox);
++        guint hash = g_str_hash(label);
++        if (hash != item->dusk_label_hash)
++          item->dusk_label_appeared = previous && !g_hash_table_contains(previous, GUINT_TO_POINTER(hash))
++                                      ? now : 0;
++        item->dusk_label_hash = hash;
++      }
++    }
++    if (previous) g_hash_table_unref(previous);
++    if (animate)
++      dusk_draw_selection(lv, WIDGET(lv->boxes[lv->selected - offset].box), draw, offset);
++    gboolean fading = FALSE;
++    for (unsigned int i = 0; i < max; i++) {
++      _listview_row *item = &lv->boxes[i];
++      gint64 elapsed = now - item->dusk_label_appeared;
++      if (animate && item->dusk_label_appeared && elapsed < 130000) {
++        cairo_push_group(draw);
++        widget_draw(WIDGET(item->box), draw);
++        cairo_pop_group_to_source(draw);
++        cairo_paint_with_alpha(draw, .58 + .42 * elapsed / 130000.);
++        fading = TRUE;
++      } else {
++        widget_draw(WIDGET(item->box), draw);
+       }
+     }
++    if (fading) g_timeout_add(16, dusk_refresh_list, NULL);
++  } else {
++    lv->dusk_initialized = FALSE;
+   }
+   widget_draw(WIDGET(lv->scrollbar), draw);
+ }

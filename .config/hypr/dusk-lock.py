@@ -109,10 +109,12 @@ def main():
         wallpaper = None
         try:
             wallpaper = desktop_wallpaper()
-            if shutil.which("hyprlock"):
+            custom = Path.home() / ".local/libexec/dusk-hyprlock/hyprlock"
+            locker = str(custom) if os.access(custom, os.X_OK) else shutil.which("hyprlock")
+            if locker:
                 with tempfile.TemporaryDirectory(prefix="dusk-lock-", dir=runtime) as temporary:
                     config = prepare(Path(temporary), wallpaper)
-                    result = subprocess.run(["hyprlock", "--config", str(config), "--grace", "0"])
+                    result = subprocess.run([locker, "--config", str(config), "--grace", "0"])
                     if result.returncode == 0:
                         return 0
         except (ImportError, OSError, subprocess.SubprocessError) as error:

@@ -1,0 +1,6 @@
+#!/bin/sh
+waybar="$HOME/.local/libexec/dusk-waybar/waybar"
+if [ -x "$waybar" ]; then
+    exec "$waybar" "$@"
+fi
+exec waybar "$@"

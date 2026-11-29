@@ -80,9 +80,10 @@ layout {
 }
 
 // 登录时启动顶栏。
-spawn-at-startup "waybar"
+spawn-at-startup "sh" "-c" "exec \"$HOME/.config/waybar/launch\""
 
 hotkey-overlay {
+    skip-at-startup
 }
 
 // 截图保存位置。
@@ -143,11 +144,12 @@ window-rule {
 
 // 键盘和鼠标快捷键。当前桌面会话的 Mod 是 Super。
 binds {
+    Mod+Shift+Z repeat=false hotkey-overlay-title="Dock Kitty to the left" { spawn-sh "exec python3 -B ~/.config/waybar/control-center/kitty_dock.py"; }
     Mod+Z repeat=false hotkey-overlay-title="Scratchpad" { spawn-sh "exec python3 -B ~/.config/waybar/control-center/desktop_tools.py scratchpad >>\"$XDG_RUNTIME_DIR/dusk-scratchpad.log\" 2>&1"; }
     Mod+Ctrl+Space repeat=false { spawn-sh "exec python3 -B ~/.config/waybar/control-center/desktop_tools.py windows"; }
     Mod+Ctrl+F8 repeat=false { spawn-sh "exec python3 -B ~/.config/waybar/control-center/desktop_tools.py displays"; }
 
-    Mod+Shift+Slash { show-hotkey-overlay; }
+    Mod+Shift+Slash repeat=false { spawn-sh "exec python3 -B \"$HOME/.config/waybar/control-center/hotkeys.py\" >>\"$XDG_RUNTIME_DIR/dusk-hotkeys.log\" 2>&1"; }
 
     // 常用应用与通知中心。
     Mod+T hotkey-overlay-title="Open Kitty" { spawn "kitty"; }
@@ -431,4 +433,14 @@ window-rule {
     default-floating-position x=0 y=-420 relative-to="top"
     default-column-width { proportion 0.66; }
     default-window-height { fixed 390; }
+}
+
+layer-rule {
+    match namespace="^dusk-hotkeys$"
+    geometry-corner-radius 25
+    background-effect {
+        blur true
+        xray false
+        noise 0.012
+    }
 }

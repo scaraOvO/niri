@@ -1,0 +1,43 @@
+--- a/src/animatedList/animatedListItem.vala
++++ b/src/animatedList/animatedListItem.vala
+@@ -10,7 +10,7 @@
+ 
+     // The items transform
+     public enum ChildAnimationType {
+-        NONE, SLIDE_FROM_LEFT, SLIDE_FROM_RIGHT
++        NONE, SLIDE_FROM_LEFT, SLIDE_FROM_RIGHT, SLIDE_FROM_TOP
+     }
+ 
+     protected unowned Gtk.Widget _child = null;
+@@ -132,6 +132,12 @@
+                      .init (-child_width * (float) (1 - animation_value), 0, 0)
+                 );
+                 break;
++            case ChildAnimationType.SLIDE_FROM_TOP:
++                transform = transform.translate_3d (
++                    Graphene.Point3D ().init (0, -12 * (float) (1 - animation_value), 0)
++                );
++                child.set_opacity (animation_value);
++                break;
+             case ChildAnimationType.NONE:
+                 break;
+         }
+--- a/src/notificationWindow/notificationWindow.vala
++++ b/src/notificationWindow/notificationWindow.vala
+@@ -120,11 +120,11 @@
+                             this, GtkLayerShell.Edge.LEFT, true);
+                         break;
+                     case PositionX.CENTER:
+-                        GtkLayerShell.set_anchor (
+-                            this, GtkLayerShell.Edge.RIGHT, false);
+-                        GtkLayerShell.set_anchor (
+-                            this, GtkLayerShell.Edge.LEFT, false);
+-                        break;
++                    list.animation_add_child_type =
++                        AnimatedListItem.ChildAnimationType.SLIDE_FROM_TOP;
++                    list.animation_remove_child_type =
++                        AnimatedListItem.ChildAnimationType.SLIDE_FROM_TOP;
++                    break;
+                     default:
+                         GtkLayerShell.set_anchor (
+                             this, GtkLayerShell.Edge.LEFT, false);

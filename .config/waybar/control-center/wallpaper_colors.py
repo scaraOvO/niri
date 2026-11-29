@@ -160,6 +160,7 @@ window#waybar, #workspaces button, #window, #custom-island, #custom-sharing, #ne
   background-color: alpha(@wp_surface, .95); border-color: alpha(@wp_edge, .56);
 }
 #workspaces button:hover, #mpris.media-prev:hover, #mpris.media-next:hover { background-color: @wp_panel; }
+@define-color dusk_workspace_indicator @wp_border;
 #workspaces button.active { background: @wp_border; color: @wp_surface; }
 #custom-control-center, #mpris.media-toggle {
   background: @wp_accent; color: @wp_on_accent;

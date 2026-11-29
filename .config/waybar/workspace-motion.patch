@@ -1,0 +1,140 @@
+--- a/include/modules/niri/workspaces.hpp
++++ b/include/modules/niri/workspaces.hpp
+@@ -6,6 +6,7 @@
+ #include <memory>
+ #include <regex>
+ #include <vector>
++#include <array>
+ 
+ #include "AModule.hpp"
+ #include "bar.hpp"
+@@ -30,6 +31,7 @@
+  private:
+   void onEvent(const Json::Value& ev) override;
+   void doUpdate();
++  bool drawIndicator(const Cairo::RefPtr<Cairo::Context>& cr);
+   void createWorkspace(const Json::Value& workspace_data);
+   void sortWorkspaces(std::vector<const Json::Value*>& workspaces) const;
+   bool isWorkspaceIgnored(const std::string& name);
+@@ -41,7 +43,12 @@
+   std::string getWindowsRepresentation(const Json::Value& ws);
+ 
+   const Bar& bar_;
++  Gtk::Box frame_;
+   Gtk::Box box_;
++  std::array<double, 4> indicator_{}, from_{}, to_{};
++  gint64 started_ = 0;
++  bool have_indicator_ = false;
++  bool ticking_ = false;
+ 
+   std::vector<std::unique_ptr<Workspace>> workspaces_;
+ 
+--- a/src/modules/niri/workspaces.cpp
++++ b/src/modules/niri/workspaces.cpp
+@@ -6,6 +6,7 @@
+ 
+ #include <algorithm>
+ #include <cctype>
++#include <cmath>
+ 
+ #include "util/rewrite_string.hpp"  // Needed for rewrite logic
+ #include "util/string.hpp"
+@@ -13,7 +14,7 @@
+ namespace waybar::modules::niri {
+ 
+ Workspaces::Workspaces(const std::string& id, const Bar& bar, const Json::Value& config)
+-    : AModule(config, "workspaces", id, false, false), bar_(bar), box_(bar.orientation, 0) {
++    : AModule(config, "workspaces", id, false, false), bar_(bar), frame_(bar.orientation, 0), box_(bar.orientation, 0) {
+   const auto config_sort_by_number = config_["sort-by-number"];
+   if (config_sort_by_number.isBool()) {
+     spdlog::warn("[niri/workspaces]: Prefer sort-by-id instead of sort-by-number");
+@@ -35,12 +36,15 @@
+     sort_by_coordinates_ = config_sort_by_coordinates.asBool();
+   }
+ 
+-  box_.set_name("workspaces");
++  frame_.set_name("workspaces");
+   if (!id.empty()) {
+-    box_.get_style_context()->add_class(id);
++    frame_.get_style_context()->add_class(id);
+   }
+-  box_.get_style_context()->add_class(MODULE_CLASS);
+-  event_box_.add(box_);
++  frame_.get_style_context()->add_class(MODULE_CLASS);
++  frame_.get_style_context()->add_class("dusk-motion");
++  frame_.pack_start(box_, false, false, 0);
++  event_box_.add(frame_);
++  box_.signal_draw().connect(sigc::mem_fun(*this, &Workspaces::drawIndicator), false);
+ 
+   // Parse ignore-workspaces rules.
+   auto ignoreWorkspaces = config["ignore-workspaces"];
+@@ -174,6 +178,69 @@
+   }
+ }
+ 
++bool Workspaces::drawIndicator(const Cairo::RefPtr<Cairo::Context>& cr) {
++  Gtk::Button* active = nullptr;
++  for (const auto& workspace : workspaces_) {
++    auto& button = workspace->button();
++    if (button.get_style_context()->has_class("active")) {
++      active = &button;
++      break;
++    }
++  }
++  if (!active) {
++    have_indicator_ = false;
++    return false;
++  }
++  int x = 0, y = 0;
++  if (!active->translate_coordinates(box_, 0, 0, x, y)) return false;
++  const auto allocation = active->get_allocation();
++  const std::array<double, 4> target{double(x), double(y), double(allocation.get_width()),
++                                     double(allocation.get_height())};
++  const auto now = g_get_monotonic_time();
++  if (!have_indicator_) {
++    indicator_ = from_ = to_ = target;
++    have_indicator_ = true;
++  } else if (target != to_) {
++    from_ = indicator_;
++    to_ = target;
++    started_ = now;
++    if (box_.get_settings()->property_gtk_enable_animations() && !ticking_) {
++      ticking_ = true;
++      box_.add_tick_callback([this](const Glib::RefPtr<Gdk::FrameClock>&) {
++        box_.queue_draw();
++        ticking_ = g_get_monotonic_time() - started_ < 245000;
++        return ticking_;
++      });
++    }
++  }
++
++  const double t = box_.get_settings()->property_gtk_enable_animations()
++                       ? std::clamp((now - started_) / 245000., 0., 1.)
++                       : 1.;
++  const double q = t - 1.;
++  const double eased = 1. + 2.25 * q * q * q + 1.25 * q * q;
++  for (unsigned int i = 0; i < indicator_.size(); ++i)
++    indicator_[i] = from_[i] + (to_[i] - from_[i]) * eased;
++
++  auto [left, top, width, height] = indicator_;
++  const double right = left + width, bottom = top + height;
++  const double r = std::min({8., width / 2., height / 2.});
++  Gdk::RGBA color;
++  if (!frame_.get_style_context()->lookup_color("dusk_workspace_indicator", color))
++    color.set("#f1cdb5");
++  cr->save();
++  cr->set_source_rgba(color.get_red(), color.get_green(), color.get_blue(), color.get_alpha());
++  cr->begin_new_sub_path();
++  cr->arc(right - r, top + r, r, -G_PI_2, 0);
++  cr->arc(right - r, bottom - r, r, 0, G_PI_2);
++  cr->arc(left + r, bottom - r, r, G_PI_2, G_PI);
++  cr->arc(left + r, top + r, r, G_PI, 3 * G_PI_2);
++  cr->close_path();
++  cr->fill();
++  cr->restore();
++  return false;
++}
++
+ void Workspaces::update() {
+   doUpdate();
+   AModule::update();
