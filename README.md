@@ -29,6 +29,8 @@ cd dusk-niri
 
 Debian 和 Ubuntu 如缺少兼容的 Niri，脚本会询问是否添加 Dux Labs 的 OBS 或 PPA 源。自动化安装用 `--yes`，若同时同意添加该源，加上 `--allow-niri-repo`。预装版本的 Rofi、Waybar 和 SwayNC 效果取决于发行版，可选动画仍可按第 8 节编译。 [Dux Labs 软件源](https://duxlabs.dev/docs/2.0/repo)
 
+Debian 和 Ubuntu 的默认安装使用 GTK Portal，APT 会跳过推荐包，并在安装前拦截 GNOME Shell 或 GDM 等桌面包。可以继续用现有登录器，或在 TTY 运行 Niri。若需要浏览器和 OBS 的 Niri Portal 屏幕共享，可按 Niri 文档单独准备 GNOME Portal，安装时也应跳过推荐包。 [Niri 屏幕共享文档](https://niri-wm.github.io/niri/Screencasting.html)
+
 ## 1. 安装依赖
 
 完整配置以 **Niri 26.04、Waybar 0.16、Rofi 2.1.1（Wayland）、SwayNC 0.12.6** 为验证基线。Niri 的背景模糊依赖 26.04 或更新版本。下列包名按发行版区分。桌面实机验证环境为 Arch Linux。
@@ -53,11 +55,11 @@ sudo pacman -S --needed fcitx5 fcitx5-gtk fcitx5-qt fcitx5-configtool \
 
 ```sh
 sudo apt update
-sudo apt install git swaybg kitty python3-gi python3-gi-cairo \
+sudo apt install --no-install-recommends git swaybg kitty python3-gi python3-gi-cairo \
   gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 playerctl wireplumber \
   brightnessctl network-manager network-manager-gnome bluez blueman \
   pavucontrol fonts-noto-cjk fontconfig zsh tmux neovim zstd
-sudo apt install fcitx5 fcitx5-config-qt fcitx5-frontend-gtk3 \
+sudo apt install --no-install-recommends fcitx5 fcitx5-config-qt fcitx5-frontend-gtk3 \
   fcitx5-rime rime-data-luna-pinyin
 ```
 
@@ -69,11 +71,11 @@ sudo apt install fcitx5 fcitx5-config-qt fcitx5-frontend-gtk3 \
 
 ```sh
 sudo apt update
-sudo apt install git waybar rofi sway-notification-center swaybg kitty \
+sudo apt install --no-install-recommends git waybar rofi sway-notification-center swaybg kitty \
   python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 \
   playerctl wireplumber brightnessctl network-manager network-manager-gnome \
   bluez blueman pavucontrol fonts-noto-cjk fontconfig zsh tmux neovim zstd
-sudo apt install fcitx5 fcitx5-config-qt fcitx5-frontend-gtk3 \
+sudo apt install --no-install-recommends fcitx5 fcitx5-config-qt fcitx5-frontend-gtk3 \
   fcitx5-rime rime-data-luna-pinyin
 ```
 
@@ -315,7 +317,7 @@ sudo pacman -S --needed gcc meson ninja pkgconf flex bison curl git \
 **Debian / Ubuntu**
 
 ```sh
-sudo apt install build-essential meson ninja-build pkg-config flex bison curl git \
+sudo apt install --no-install-recommends build-essential meson ninja-build pkg-config flex bison curl git \
   libglib2.0-dev libcairo2-dev libpango1.0-dev libgdk-pixbuf-2.0-dev \
   libxkbcommon-dev xkb-data libwayland-dev libwayland-bin wayland-protocols
 ```

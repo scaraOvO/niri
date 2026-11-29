@@ -69,6 +69,17 @@ niri_supported() {
     ((major > 26 || (major == 26 && minor >= 4)))
 }
 
+apt_install() {
+    local plan
+    plan=$(sudo apt-get --simulate --no-install-recommends --no-remove install "$@")
+    if grep -Eq '^Inst (gdm3|gdm|gnome|gnome-core|gnome-shell|task-gnome-desktop)([:[:space:]]|$)' <<< "$plan"; then
+        printf '%s\n' "$plan" >&2
+        fail 'APT would install GNOME or GDM. Installation stopped before changing packages.'
+        return
+    fi
+    retry sudo apt-get -o Acquire::Retries=3 --no-install-recommends --no-remove install "$@"
+}
+
 install_dux_niri_repo() {
     if ((!external)); then
         printf 'No compatible Niri found. Add the Dux Labs package repository? [y/N] '
@@ -78,7 +89,7 @@ install_dux_niri_repo() {
         fi
     fi
     if [[ $distro == ubuntu ]]; then
-        retry sudo apt-get -o Acquire::Retries=3 install -y software-properties-common
+        apt_install -y software-properties-common
         retry sudo add-apt-repository -y --no-update ppa:duxlabs/dux-repo
     else
         local suite url tmp
@@ -89,7 +100,7 @@ install_dux_niri_repo() {
             *) fail 'No matching Dux repository for this Debian version. Install Niri 26.04+ first.'; return ;;
         esac
         url="https://download.opensuse.org/repositories/home:/duxlabs-dev:/dux-repo/$suite/"
-        retry sudo apt-get -o Acquire::Retries=3 install -y curl ca-certificates gnupg
+        apt_install -y curl ca-certificates gnupg
         tmp=$(mktemp -d)
         (
             trap 'rm -f "$tmp/Release.key" "$tmp/dux.gpg" "$tmp/dux.list"; rmdir "$tmp"' EXIT
@@ -150,7 +161,7 @@ packages() {
         debian|ubuntu)
             retry sudo apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
             if [[ $distro == ubuntu ]] && ! apt_candidate sway-notification-center; then
-                retry sudo apt-get -o Acquire::Retries=3 install "${assume[@]}" software-properties-common
+                apt_install "${assume[@]}" software-properties-common
                 retry sudo add-apt-repository -y --no-update universe
                 retry sudo apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
             fi
@@ -158,7 +169,7 @@ packages() {
             required=(waybar rofi sway-notification-center swaybg swaylock kitty python3 python3-gi
                 python3-gi-cairo gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 git curl ca-certificates
                 fontconfig fonts-noto-cjk xdg-utils playerctl wireplumber pulseaudio-utils
-                zsh tmux fastfetch neovim upower udisks2 wl-clipboard xdg-desktop-portal-gnome
+                zsh tmux fastfetch neovim upower udisks2 wl-clipboard pipewire-pulse
                 xdg-desktop-portal-gtk)
             if ! niri_supported; then required+=(niri); fi
             optional=(xwayland-satellite brightnessctl wdisplays network-manager network-manager-gnome
@@ -168,7 +179,7 @@ packages() {
             for package in "${optional[@]}"; do
                 if apt_candidate "$package"; then candidates+=("$package"); else missing+=("$package"); fi
             done
-            retry sudo apt-get -o Acquire::Retries=3 install "${assume[@]}" "${required[@]}" "${candidates[@]}"
+            apt_install "${assume[@]}" "${required[@]}" "${candidates[@]}"
             ;;
     esac
     if (("${#missing[@]}")); then printf 'Optional packages unavailable: %s\n' "${missing[*]}"; fi
