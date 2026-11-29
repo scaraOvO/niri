@@ -4,6 +4,31 @@
 
 首次配置按第 1–3 节进行，第 3 节可按需选做。平时使用查看第 4–6 节，更新或回退查看第 7 节。Rofi 动画和 SwayNC 补丁的编译步骤在第 8 节。
 
+## 一键安装
+
+在 Arch Linux、Debian 13+、Ubuntu 26.04+或 Fedora 的普通用户终端运行。安装软件包时脚本会调用 `sudo`。脚本输出使用英文。
+
+```sh
+git clone https://github.com/scaraOvO/niri.git dusk-niri
+cd dusk-niri
+./install.sh
+```
+
+也可先运行 `./install.sh --dry-run` 确认检测到的发行版和执行顺序。解压安装测试包后，在解压目录中可直接运行 `./install.sh`。
+
+| 模块 | 处理内容 |
+| --- | --- |
+| `packages` | 安装发行版对应的依赖。Arch 通过 `pacman -Syu` 同步更新系统。 |
+| `fonts` | 补齐 Symbols Nerd Font Mono。 |
+| `desktop` | 验证 Niri 26.04+ 和配置，备份后复制桌面文件。 |
+| `terminal` | 补齐 Zsh 文件。Fastfetch 自动选用当前发行版的短 Logo，并沿用浅色或深色配色。 |
+| `input` | 补齐 Rime 简体拼音配置。 |
+| `services` | 启用外观和天气定时器以及 SwayNC 用户服务。 |
+
+出错时日志会写到 `~/.local/state/dusk-install/`，脚本会打印失败模块和重跑命令。例如只需补跑字体和用户服务时，运行 `./install.sh fonts services`。下载失败会有限次重试。桌面配置写入失败时会尝试从备份恢复。若在无用户会话的环境中安装，登录 Niri 后补跑 `./install.sh services`即可。
+
+Debian 和 Ubuntu 如缺少兼容的 Niri，脚本会询问是否添加 Dux Labs 的 OBS 或 PPA 源。自动化安装用 `--yes`，若同时同意添加该源，加上 `--allow-niri-repo`。预装版本的 Rofi、Waybar 和 SwayNC 效果取决于发行版，可选动画仍可按第 8 节编译。 [Dux Labs 软件源](https://duxlabs.dev/docs/2.0/repo)
+
 ## 1. 安装依赖
 
 完整配置以 **Niri 26.04、Waybar 0.16、Rofi 2.1.1（Wayland）、SwayNC 0.12.6** 为验证基线。Niri 的背景模糊依赖 26.04 或更新版本。下列包名按发行版区分。桌面实机验证环境为 Arch Linux。

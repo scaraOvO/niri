@@ -1,0 +1,14 @@
+[Unit]
+Description=Dusk notification center
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.Notifications
+ExecStart=%h/.config/swaync/launch
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

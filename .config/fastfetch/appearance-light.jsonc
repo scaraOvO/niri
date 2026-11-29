@@ -1,7 +1,6 @@
 {
   "logo": {
     "type": "small",
-    "source": "arch",
     "padding": {
       "top": 1,
       "left": 2,

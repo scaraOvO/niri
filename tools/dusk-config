@@ -85,11 +85,20 @@ def destination(root, name):
 
 
 def plan(repo, root, show_diff=False):
-    listing = run("git", "ls-files", "-z", "--", ".config", cwd=repo)
-    if listing.returncode:
-        raise ValueError("Run plan or apply from the Dusk Git checkout, or pass --repo.")
+    if (repo / ".git").exists():
+        listing = run("git", "ls-files", "-z", "--", ".config", cwd=repo)
+        if listing.returncode:
+            raise ValueError("Could not read the Dusk Git checkout.")
+        tracked_paths = listing.stdout.split("\0")
+    else:
+        manifest = repo / ".dusk-install-files"
+        if not manifest.is_file():
+            raise ValueError("Run from a Dusk Git checkout or an installer archive.")
+        tracked_paths = manifest.read_text().splitlines()
     changes = []
-    for tracked in filter(None, listing.stdout.split("\0")):
+    for tracked in filter(None, tracked_paths):
+        if not tracked.startswith(".config/") or ".." in Path(tracked).parts:
+            raise ValueError(f"Invalid configuration path in installer: {tracked}")
         source = repo / tracked
         name = Path(tracked).relative_to(".config").as_posix()
         target = destination(root, name)
@@ -142,13 +151,20 @@ def apply(repo, root):
             copy_file(destination(root, name), backup / "files" / name)
     (backup / "manifest.json").write_text(json.dumps({"root": str(root), "changes": changes}, indent=2))
     print(f"Backup: {backup}", flush=True)
-    for item in changes:
-        name = item["path"]
-        target = destination(root, name)
-        source = repo / ".config" / name
-        if fingerprint(target) != item["before"] or fingerprint(source) != item["after"]:
-            raise ValueError(f"File changed during update: {name}. Backup is available.")
-        copy_file(source, target)
+    try:
+        for item in changes:
+            name = item["path"]
+            target = destination(root, name)
+            source = repo / ".config" / name
+            if fingerprint(target) != item["before"] or fingerprint(source) != item["after"]:
+                raise ValueError(f"File changed during update: {name}. Backup is available.")
+            copy_file(source, target)
+    except (OSError, ValueError) as error:
+        try:
+            rollback(backup)
+        except (OSError, ValueError) as recovery_error:
+            raise ValueError(f"Update failed: {error}. Could not restore files: {recovery_error}. Backup: {backup}") from error
+        raise ValueError(f"Update failed and changes were restored: {error}. Backup: {backup}") from error
     print("Update complete. Use rollback with the printed backup path to restore.")
 
 
