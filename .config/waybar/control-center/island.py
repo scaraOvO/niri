@@ -12,6 +12,7 @@ import time
 from threading import Thread
 
 import appearance
+import file_shelf
 from daily_tools import power_devices
 from desktop_tools import active_casts, cast_details
 from usage import available_usage
@@ -168,6 +169,9 @@ def status_stream():
                 alpha = round(65535 * (.48 + .52 * phase))
                 animated = caption
             markup = f'<span rise="{rise}" alpha="{alpha}">{animated}</span>'
+        shelf_count = len(file_shelf.items())
+        if shelf_count:
+            markup += f'  <span size="small">&#x25A3; {shelf_count}</span>'
         payload = {"text": markup, "class": "expanded" if expanded() else "compact"}
         if payload != previous:
             emit(payload)
@@ -213,10 +217,52 @@ def show_panel(arguments):
             self.show_sharing = False
             self.capture = None
             self.capture_timer = 0
+            self.shelf_mode = False
+            self.shelf_timer = 0
+
+        def open_shelf(self, automatic):
+            if self.panel and self.shelf_mode and not automatic:
+                self.close()
+                return
+            if self.capture_timer:
+                GLib.source_remove(self.capture_timer)
+                self.capture_timer = 0
+            self.capture = None
+            self.shelf_mode = True
+            if self.shelf_timer:
+                GLib.source_remove(self.shelf_timer)
+                self.shelf_timer = 0
+            if automatic and not file_shelf.items():
+                self.shelf_timer = GLib.timeout_add(9500, self.expire_shelf)
+            if self.panel is None:
+                self.do_activate()
+            elif not self.closing:
+                self.resize_shelf()
+
+        def expire_shelf(self):
+            self.shelf_timer = 0
+            if not file_shelf.items():
+                self.close()
+            return False
+
+        def resize_shelf(self):
+            if self.shelf_timer and file_shelf.items():
+                GLib.source_remove(self.shelf_timer)
+                self.shelf_timer = 0
+            self.refresh()
+            self.expanded_size = self.measure()
+            if self.panel.get_mapped():
+                self.content.hide()
+                self.reveal()
 
         def do_command_line(self, command):
             args = command.get_arguments()[1:]
+            if args in (["shelf"], ["shelf-drop"]):
+                self.open_shelf(args == ["shelf-drop"])
+                return 0
             if len(args) == 3 and args[0] == "capture":
+                if self.shelf_mode:
+                    return 0
                 path = Path(args[1])
                 if not path.is_file() or not args[2].isdecimal():
                     return 2
@@ -372,7 +418,7 @@ def show_panel(arguments):
                     marker().unlink()
             except OSError:
                 pass
-            if self.capture is not None:
+            if self.capture is not None or self.shelf_mode:
                 self.do_activate()
 
         def reveal(self):
@@ -390,6 +436,10 @@ def show_panel(arguments):
             if self.closing:
                 return
             self.closing = True
+            self.shelf_mode = False
+            if self.shelf_timer:
+                GLib.source_remove(self.shelf_timer)
+                self.shelf_timer = 0
             self.capture = None
             if self.capture_timer:
                 GLib.source_remove(self.capture_timer)
@@ -564,6 +614,22 @@ def show_panel(arguments):
             if revision != self.css_revision:
                 self.css.load_from_path(str(Path(__file__).with_name("island.css")))
                 self.css_revision = revision
+            if self.shelf_mode:
+                paths = file_shelf.items()
+                self.head.set_label(
+                    f"\u6587\u4ef6\u6682\u5b58  {len(paths)}" if paths else "\u6587\u4ef6\u6682\u5b58")
+                view = "shelf", paths, mode
+                if self.displayed != view:
+                    self.displayed = view
+                    self.palette(mode)
+                    for child in self.content.get_children():
+                        child.destroy()
+                    self.content.set_size_request(348, -1)
+                    widget = file_shelf.build(
+                        Gtk, Gdk, paths, lambda: GLib.idle_add(self.resize_shelf))
+                    self.content.pack_start(widget, False, False, 0)
+                    widget.show_all()
+                return True
             if self.capture is not None:
                 headline = current_page(available)
                 self.head.set_label(waybar_text(headline, usage))
@@ -673,14 +739,14 @@ def show_panel(arguments):
 
 if __name__ == "__main__":
     parser = ArgumentParser()
-    parser.add_argument("action", choices=("status", "next", "previous", "panel", "sharing", "sharing-panel", "status-stream", "sharing-stream", "capture"))
+    parser.add_argument("action", choices=("status", "next", "previous", "panel", "sharing", "sharing-panel", "status-stream", "sharing-stream", "capture", "shelf", "shelf-drop"))
     parser.add_argument("capture_args", nargs="*")
     args = parser.parse_args()
     if args.action == "status-stream":
         status_stream()
     if args.action == "sharing-stream":
         sharing_stream()
-    if args.action in ("panel", "sharing-panel", "capture"):
+    if args.action in ("panel", "sharing-panel", "capture", "shelf", "shelf-drop"):
         raise SystemExit(show_panel([args.action, *args.capture_args]))
     if args.action == "sharing":
         active = active_casts()

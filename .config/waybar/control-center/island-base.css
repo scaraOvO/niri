@@ -129,3 +129,48 @@
 #dusk-island .island-capture-actions button:hover {
   background: alpha(currentColor, 0.17);
 }
+
+#dusk-island .island-shelf-target {
+  background: alpha(currentColor, 0.055);
+  border: 1px dashed alpha(currentColor, 0.38);
+  border-radius: 16px;
+  padding: 17px 12px;
+}
+#dusk-island .island-shelf-target:drop(active) {
+  background: alpha(currentColor, 0.15);
+  border-color: alpha(currentColor, 0.7);
+}
+
+#dusk-island flowboxchild { padding: 0; }
+
+#dusk-island .island-shelf-item {
+  background: alpha(currentColor, 0.065);
+  border: 1px solid alpha(currentColor, 0.12);
+  border-radius: 14px;
+  padding: 7px;
+  transition: background-color 150ms ease-out;
+}
+#dusk-island .island-shelf-item:hover { background: alpha(currentColor, 0.13); }
+#dusk-island .island-shelf-item label { font-size: 11px; }
+#dusk-island .island-shelf-release,
+#dusk-island .island-shelf-release-all {
+  min-width: 0;
+  min-height: 0;
+  background: alpha(currentColor, 0.08);
+  color: inherit;
+  border: 0;
+  box-shadow: none;
+  text-shadow: none;
+}
+#dusk-island .island-shelf-release { border-radius: 9px; padding: 3px; }
+#dusk-island .island-shelf-release-all { border-radius: 12px; padding: 5px 11px; }
+#dusk-island .island-shelf-release:hover,
+#dusk-island .island-shelf-release-all:hover { background: alpha(currentColor, 0.16); }
+
+.dusk-shelf-drag {
+  background: alpha(@theme_bg_color, 0.96);
+  color: @theme_fg_color;
+  border: 1px solid alpha(@theme_fg_color, 0.18);
+  border-radius: 12px;
+  padding: 6px 10px;
+}

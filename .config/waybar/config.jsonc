@@ -152,6 +152,7 @@
     "smooth-scrolling-threshold": 1,
     "on-scroll-up": "python3 -B \"$HOME/.config/waybar/control-center/island.py\" previous",
     "on-scroll-down": "python3 -B \"$HOME/.config/waybar/control-center/island.py\" next",
+    "on-click-right": "niri msg action spawn-sh -- 'exec python3 -B \"$HOME/.config/waybar/control-center/island.py\" shelf'",
     "on-click": "niri msg action spawn-sh -- 'exec python3 -B \"$HOME/.config/waybar/control-center/island.py\" panel >>\"$XDG_RUNTIME_DIR/dusk-island.log\" 2>&1'"
   }
 }

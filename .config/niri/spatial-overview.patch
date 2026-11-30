@@ -148,7 +148,15 @@
      pub bind_cooldown_timers: HashMap<Key, RegistrationToken>,
      pub bind_repeat_timer: Option<RegistrationToken>,
      pub keyboard_focus: KeyboardFocus,
-@@ -1249,8 +1256,7 @@
+@@ -341,6 +348,7 @@
+     pub cursor_texture_cache: CursorTextureCache,
+     pub cursor_shape_manager_state: CursorShapeManagerState,
+     pub dnd_icon: Option<DndIcon>,
++    pub(crate) file_drag_shake: Option<crate::input::file_shelf::FileDragShake>,
+     /// Contents under pointer.
+     ///
+     /// Periodically updated: on motion and other events and in the loop callback. If you require
+@@ -1249,8 +1257,7 @@
          if self.niri.keyboard_focus != focus {
              trace!(
                  "keyboard focus changed from {:?} to {:?}",
@@ -158,7 +166,7 @@
              );
  
              // Tell the windows their new focus state for window rule purposes.
-@@ -1309,8 +1315,7 @@
+@@ -1309,8 +1316,7 @@
                  if grab.has_keyboard_grab && Some(&grab.root) != focus.surface() {
                      trace!(
                          "grab root {:?} is not the new focus {:?}, ungrabbing",
@@ -168,7 +176,7 @@
                      );
  
                      grab.grab.ungrab(PopupUngrabStrategy::All);
-@@ -2552,6 +2557,7 @@
+@@ -2552,6 +2558,7 @@
              popup_grab: None,
              suppressed_keys: HashSet::new(),
              suppressed_buttons: HashSet::new(),
@@ -176,7 +184,15 @@
              bind_cooldown_timers: HashMap::new(),
              bind_repeat_timer: Option::default(),
              presentation_state,
-@@ -2655,7 +2661,7 @@
+@@ -2573,6 +2580,7 @@
+             cursor_texture_cache: Default::default(),
+             cursor_shape_manager_state,
+             dnd_icon: None,
++            file_drag_shake: None,
+             pointer_contents: PointContents::default(),
+             pointer_visibility: PointerVisibility::Visible,
+             pointer_inactivity_timer: None,
+@@ -2655,7 +2663,7 @@
  
      #[cfg(feature = "dbus")]
      pub fn inhibit_power_key(&mut self) -> anyhow::Result<()> {
@@ -185,7 +201,7 @@
  
          let conn = zbus::blocking::Connection::system()?;
  
-@@ -6528,3 +6534,28 @@
+@@ -6528,3 +6536,28 @@
          RelocatedMemoryBuffer = RelocateRenderElement<MemoryRenderBufferRenderElement<R>>,
      }
  }
@@ -252,7 +268,7 @@
  use smithay::wayland::tablet_manager::{TabletDescriptor, TabletSeatTrait};
  use touch_overview_grab::TouchOverviewGrab;
  
-@@ -53,7 +53,7 @@
+@@ -53,9 +53,10 @@
  use crate::ui::mru::{WindowMru, WindowMruUi};
  use crate::ui::screenshot_ui::ScreenshotUi;
  use crate::utils::spawning::{spawn, spawn_sh};
@@ -260,8 +276,27 @@
 +use crate::utils::{CastSessionId, ResizeEdge, center, get_monotonic_time};
  
  pub mod backend_ext;
++pub(crate) mod file_shelf;
  pub mod move_grab;
-@@ -2803,11 +2803,13 @@
+ pub mod pick_color_grab;
+ pub mod pick_window_grab;
+@@ -2624,6 +2625,7 @@
+             .with_grab(|_, grab| Self::is_dnd_grab(grab.as_any()))
+             .unwrap_or(false);
+         if is_dnd_grab {
++            self.track_file_drag_shake(new_pos.x);
+             if let Some((output, pos_within_output)) = self.niri.output_under(new_pos) {
+                 let output = output.clone();
+                 self.niri.layout.dnd_update(output, pos_within_output);
+@@ -2722,6 +2724,7 @@
+             .with_grab(|_, grab| Self::is_dnd_grab(grab.as_any()))
+             .unwrap_or(false);
+         if is_dnd_grab {
++            self.track_file_drag_shake(pos.x);
+             if let Some((output, pos_within_output)) = self.niri.output_under(pos) {
+                 let output = output.clone();
+                 self.niri.layout.dnd_update(output, pos_within_output);
+@@ -2803,11 +2806,13 @@
              self.niri.tablet_cursor_location = None;
  
              let is_overview_open = self.niri.layout.is_overview_open();
@@ -276,7 +311,7 @@
  
                      self.niri.layout.focus_output(&output);
  
-@@ -2817,10 +2819,7 @@
+@@ -2817,10 +2822,7 @@
                          button: button_code,
                          location,
                      };
@@ -288,7 +323,7 @@
                      pointer.set_grab(self, grab, serial, Focus::Clear);
                      self.niri
                          .cursor_manager
-@@ -2988,16 +2987,21 @@
+@@ -2988,16 +2990,21 @@
  
                  // FIXME: granular.
                  self.niri.queue_redraw_all();
@@ -598,3 +633,155 @@
                          ..tile.ipc_layout_template()
                      };
                      (tile, layout)
+--- a/src/handlers/mod.rs
++++ b/src/handlers/mod.rs
+@@ -323,6 +323,7 @@
+         serial: Serial,
+         type_: dnd::GrabType,
+     ) {
++        self.niri.file_drag_shake = None;
+         self.niri.dnd_icon = icon.map(|surface| DndIcon {
+             surface,
+             offset: Point::new(0, 0),
+@@ -332,6 +333,12 @@
+             dnd::GrabType::Pointer => {
+                 let pointer = seat.get_pointer().unwrap();
+                 let start_data = pointer.grab_start_data().unwrap();
++                if source.metadata().is_some_and(|meta| {
++                    meta.mime_types.iter().any(|mime| mime == "text/uri-list")
++                }) {
++                    self.niri.file_drag_shake =
++                        Some(crate::input::file_shelf::FileDragShake::new(start_data.location.x));
++                }
+                 let grab =
+                     DnDGrab::new_pointer(&self.niri.display_handle, start_data, source, seat);
+                 pointer.set_grab(self, grab, serial, Focus::Keep);
+@@ -361,6 +368,7 @@
+         trace!("dnd dropped, target: {target:?}, validated: {validated}");
+ 
+         // End DnD before activating a specific window below so that it takes precedence.
++        self.niri.file_drag_shake = None;
+         self.niri.on_maybe_dnd_ended();
+ 
+         // Activate the target output, since that's how Firefox drag-tab-into-new-window works for
+@@ -388,6 +396,7 @@
+     fn cancelled(&mut self, _seat: Seat<Self>, _location: Point<f64, Logical>) {
+         trace!("dnd cancelled");
+ 
++        self.niri.file_drag_shake = None;
+         self.niri.on_maybe_dnd_ended();
+     }
+ }
+diff --git a/src/input/file_shelf.rs b/src/input/file_shelf.rs
+new file mode 100644
+index 0000000..629e476
+--- /dev/null
++++ b/src/input/file_shelf.rs
+@@ -0,0 +1,107 @@
++use std::time::Duration;
++
++use crate::niri::State;
++use crate::utils::{get_monotonic_time, spawning::spawn_sh};
++
++const STROKE: f64 = 27.;
++const WINDOW: Duration = Duration::from_millis(780);
++
++pub(crate) struct FileDragShake {
++    turn: f64,
++    direction: f64,
++    reversals: u8,
++    started: Duration,
++    fired: bool,
++}
++
++impl FileDragShake {
++    pub(crate) fn new(x: f64) -> Self {
++        Self::at(x, get_monotonic_time())
++    }
++
++    fn at(x: f64, now: Duration) -> Self {
++        Self {
++            turn: x,
++            direction: 0.,
++            reversals: 0,
++            started: now,
++            fired: false,
++        }
++    }
++
++    fn motion(&mut self, x: f64, now: Duration) -> bool {
++        if self.fired {
++            return false;
++        }
++        if now.saturating_sub(self.started) > WINDOW {
++            *self = Self::at(x, now);
++            return false;
++        }
++        let delta = x - self.turn;
++        if self.direction == 0. {
++            if delta.abs() >= STROKE {
++                self.direction = delta.signum();
++                self.turn = x;
++                self.started = now;
++            }
++            return false;
++        }
++        let movement = delta * self.direction;
++        if movement > 0. {
++            self.turn = x;
++        } else if movement <= -STROKE {
++            self.turn = x;
++            self.direction = -self.direction;
++            self.reversals += 1;
++            if self.reversals == 3 {
++                self.fired = true;
++                return true;
++            }
++        }
++        false
++    }
++}
++
++impl State {
++    pub(super) fn track_file_drag_shake(&mut self, x: f64) {
++        if self
++            .niri
++            .file_drag_shake
++            .as_mut()
++            .is_some_and(|shake| shake.motion(x, get_monotonic_time()))
++        {
++            spawn_sh(
++                r#"exec python3 -B "${XDG_CONFIG_HOME:-$HOME/.config}/waybar/control-center/island.py" shelf-drop"#.into(),
++                None,
++            );
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn fast_reversals_trigger_once() {
++        let mut shake = FileDragShake::at(100., Duration::ZERO);
++        for (index, x) in [140., 100., 140., 100.].into_iter().enumerate() {
++            assert_eq!(
++                shake.motion(x, Duration::from_millis(80 * (index as u64 + 1))),
++                index == 3
++            );
++        }
++        assert!(!shake.motion(140., Duration::from_millis(400)));
++    }
++
++    #[test]
++    fn ordinary_or_slow_drag_does_not_trigger() {
++        let mut shake = FileDragShake::at(100., Duration::ZERO);
++        for (index, x) in [140., 180., 220., 260., 250., 280., 210., 270., 205.]
++            .into_iter()
++            .enumerate()
++        {
++            assert!(!shake.motion(x, Duration::from_millis(420 * index as u64)));
++        }
++    }
++}
