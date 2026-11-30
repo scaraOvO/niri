@@ -11,13 +11,14 @@ yes=0
 dry=0
 external=0
 phases=()
-all=(packages rofi fonts desktop terminal input services)
+all=(packages rofi fonts desktop overview terminal input services)
 
 help_text() {
     cat <<'EOF'
 Usage: ./install.sh [--yes] [--dry-run] [--allow-niri-repo] [module ...]
 Modules: packages (dependencies), rofi (Wayland launcher on APT), fonts, desktop (configuration),
-         terminal (Zsh), input (Fcitx5/Rime), services (systemd user units).
+         overview (native mouse gestures on Arch), terminal (Zsh),
+         input (Fcitx5/Rime), services (systemd user units).
 Run all modules by default, or list the modules you want to run in order.
 EOF
 }
@@ -27,7 +28,7 @@ while (($#)); do
         --yes|-y) yes=1 ;;
         --dry-run) dry=1 ;;
         --allow-niri-repo) external=1 ;;
-        packages|rofi|fonts|desktop|terminal|input|services) phases+=("$1") ;;
+        packages|rofi|fonts|desktop|overview|terminal|input|services) phases+=("$1") ;;
         *) printf 'Unknown argument: %s\n' "$1" >&2; exit 2 ;;
     esac
     shift
@@ -246,6 +247,20 @@ install_missing() {
     fi
 }
 
+overview() {
+    if [[ $distro != arch ]]; then
+        printf '%s\n' 'Using the distribution Niri. The custom Overview build is automated on Arch Linux.'
+        return 0
+    fi
+    local -a assume=()
+    ((yes)) && assume=(--noconfirm)
+    retry sudo pacman -S --needed "${assume[@]}" rust clang gcc pkgconf
+    "$repo/tools/build-niri-overview"
+    if systemctl --user show-environment >/dev/null 2>&1; then
+        systemctl --user daemon-reload
+    fi
+}
+
 terminal() {
     install_missing "$repo/.zshrc" "${ZDOTDIR:-"$HOME"}/.zshrc"
     install_missing "$repo/.zimrc" "${ZDOTDIR:-"$HOME"}/.zimrc"
@@ -306,3 +321,4 @@ for phase in "${phases[@]}"; do
 done
 printf '\nInstallation complete. Log: %s\n' "$log"
 printf '%s\n' 'Log out and choose Niri at the login screen, or run niri-session from a TTY.'
+

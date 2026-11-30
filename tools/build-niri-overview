@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+patch="$repo/.config/niri/spatial-overview.patch"
+revision=8ed0da4
+checksum=eefa265efca27620f0e8a95ca2f2d736d757252b8c0ae0e4f7afeed0d6827ef5
+dest="$HOME/.local/libexec/dusk-niri"
+dropin="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/niri.service.d"
+build_id="$revision:$(sha256sum "$patch" | cut -d' ' -f1)"
+
+if [[ ! -x $dest/niri || ! -r $dest/overview-build-id || $(<"$dest/overview-build-id") != "$build_id" ]]; then
+    build_dir=$(mktemp -d)
+    candidate=
+    trap 'if [[ -n $candidate ]]; then rm -f -- "$candidate"; fi; rm -rf -- "$build_dir"' EXIT
+    archive="$build_dir/niri.tar.gz"
+    curl --fail --location --retry 3 --connect-timeout 15 \
+        "https://codeload.github.com/niri-wm/niri/tar.gz/$revision" -o "$archive"
+    printf '%s  %s\n' "$checksum" "$archive" | sha256sum -c -
+    tar -xzf "$archive" -C "$build_dir"
+    (
+        cd "$build_dir/niri-$revision"
+        git apply "$patch"
+        CARGO_NET_GIT_FETCH_WITH_CLI=true CARGO_PROFILE_DEV_DEBUG=0 \
+            cargo build --locked --jobs "${DUSK_NIRI_JOBS:-2}" --bin niri
+        target="${CARGO_TARGET_DIR:-$PWD/target}"
+        "$target/debug/niri" validate -c "$repo/.config/niri/config.kdl"
+        mkdir -p "$dest"
+        install -m755 "$target/debug/niri" "$build_dir/niri-built"
+    )
+    candidate=$(mktemp "$dest/niri.next.XXXXXX")
+    install -m755 "$build_dir/niri-built" "$candidate"
+    mv -f -- "$candidate" "$dest/niri"
+    printf '%s\n' "$build_id" > "$dest/overview-build-id"
+fi
+
+mkdir -p "$dropin"
+cat > "$dropin/dusk-spatial-overview.conf" <<'UNIT'
+[Service]
+ExecStart=
+ExecStart=%h/.local/libexec/dusk-niri/niri --session
+UNIT
+printf '%s\n' 'Overview build installed. Log out and back in to activate it.'
+

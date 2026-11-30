@@ -22,6 +22,7 @@ cd dusk-niri
 | `rofi` | Debian/Ubuntu 构建带动画的原生 Wayland Rofi。 |
 | `fonts` | 补齐 Symbols Nerd Font Mono。 |
 | `desktop` | 验证 Niri 26.04+ 和配置，备份后复制桌面文件。 |
+| `overview` | Arch Linux 构建并安装带鼠标交互补丁的 Niri。 |
 | `terminal` | 补齐 Zsh 文件。Fastfetch 自动选用当前发行版的短 Logo，并沿用浅色或深色配色。 |
 | `input` | 补齐 Rime 简体拼音配置。 |
 | `services` | 启用外观和天气定时器以及 SwayNC 用户服务。 |
@@ -42,6 +43,14 @@ git pull --ff-only
 完成后注销并重新进入 Niri，让 Waybar 和 SwayNC 按新配置启动。Debian 13 可用 SwayNC 主题颜色，通知弹窗的 GTK 背景模糊需要 GTK 4.24 或更新版本。
 
 默认壁纸在 `.config/niri/`。安装器根据系统选择 `Arch.jpg`、`Debian.jpg`、`Fedora.jpg` 或 `Ubuntu.jpg`，统一安装为 `~/.config/niri/system-wallpaper.jpg`。`Linux.jpg` 是通用备选，`FreeBSD.jpg` 可单独取用。在控制中心选择的个人壁纸优先，点击「恢复系统默认」即可切回。
+
+### Overview 鼠标操作
+
+在 Arch Linux 上，一键安装会校验并下载 Niri 26.04 源码，应用仓库中的补丁，再用 Cargo 构建。单独重跑可用 `./install.sh overview`，安装后重新登录 Niri。
+
+右键拖动画布，左键拖动窗口，左键双击窗口或工作区空白处进入桌面。Debian、Ubuntu 和 Fedora 使用发行版的 Niri，去掉工作区阴影的配置也适用于这些系统。
+
+[Overview 源码补丁](.config/niri/spatial-overview.patch)
 
 ## 1. 安装依赖
 
@@ -451,6 +460,7 @@ notify-send '通知预览' '标题和正文均居中'
   install -Dm755 build/hyprlock "$HOME/.local/libexec/dusk-hyprlock/hyprlock"
 )
 ```
+
 
 
 

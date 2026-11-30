@@ -22,6 +22,7 @@ input {
 
 // 工作区概览。
 overview {
+    workspace-shadow { off; }
     backdrop-color "#171422"
 }
 
@@ -447,4 +448,5 @@ layer-rule {
         noise 0.012
     }
 }
+
 

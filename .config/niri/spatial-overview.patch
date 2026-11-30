@@ -1,0 +1,487 @@
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -11,7 +11,7 @@
+ use std::{env, mem, thread};
+ 
+ use _server_decoration::server::org_kde_kwin_server_decoration_manager::Mode as KdeDecorationsMode;
+-use anyhow::{bail, ensure, Context};
++use anyhow::{Context, bail, ensure};
+ use calloop::futures::Scheduler;
+ use niri_config::debug::PreviewRender;
+ use niri_config::{
+@@ -20,30 +20,30 @@
+ };
+ use smithay::backend::allocator::Fourcc;
+ use smithay::backend::input::Keycode;
++use smithay::backend::renderer::Color32F;
+ use smithay::backend::renderer::damage::OutputDamageTracker;
+ use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
+ use smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement;
+ use smithay::backend::renderer::element::utils::{
+-    select_dmabuf_feedback, CropRenderElement, Relocate, RelocateRenderElement,
+-    RescaleRenderElement,
++    CropRenderElement, Relocate, RelocateRenderElement, RescaleRenderElement,
++    select_dmabuf_feedback,
+ };
+ use smithay::backend::renderer::element::{
+-    default_primary_scanout_output_compare, Element, Id, Kind, PrimaryScanoutOutput, RenderElement,
+-    RenderElementStates,
++    Element, Id, Kind, PrimaryScanoutOutput, RenderElement, RenderElementStates,
++    default_primary_scanout_output_compare,
+ };
+ use smithay::backend::renderer::gles::GlesRenderer;
+ use smithay::backend::renderer::sync::SyncPoint;
+-use smithay::backend::renderer::Color32F;
+ use smithay::desktop::utils::{
+-    bbox_from_surface_tree, output_update, send_dmabuf_feedback_surface_tree,
+-    send_frames_surface_tree, surface_presentation_feedback_flags_from_states,
+-    surface_primary_scanout_output, take_presentation_feedback_surface_tree,
+-    under_from_surface_tree, update_surface_primary_scanout_output, with_surfaces_surface_tree,
+-    OutputPresentationFeedback,
++    OutputPresentationFeedback, bbox_from_surface_tree, output_update,
++    send_dmabuf_feedback_surface_tree, send_frames_surface_tree,
++    surface_presentation_feedback_flags_from_states, surface_primary_scanout_output,
++    take_presentation_feedback_surface_tree, under_from_surface_tree,
++    update_surface_primary_scanout_output, with_surfaces_surface_tree,
+ };
+ use smithay::desktop::{
+-    find_popup_root_surface, layer_map_for_output, LayerMap, LayerSurface, PopupGrab, PopupManager,
+-    PopupUngrabStrategy, Space, Window, WindowSurfaceType,
++    LayerMap, LayerSurface, PopupGrab, PopupManager, PopupUngrabStrategy, Space, Window,
++    WindowSurfaceType, find_popup_root_surface, layer_map_for_output,
+ };
+ use smithay::input::keyboard::{Layout as KeyboardLayout, XkbConfig};
+ use smithay::input::pointer::{
+@@ -68,13 +68,13 @@
+ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+ use smithay::reexports::wayland_server::{Client, Display, DisplayHandle, Resource};
+ use smithay::utils::{
+-    ClockSource, IsAlive as _, Logical, Monotonic, Physical, Point, Rectangle, Scale, Size,
+-    Transform, SERIAL_COUNTER,
++    ClockSource, IsAlive as _, Logical, Monotonic, Physical, Point, Rectangle, SERIAL_COUNTER,
++    Scale, Size, Transform,
+ };
+ use smithay::wayland::background_effect::BackgroundEffectState;
+ use smithay::wayland::compositor::{
+-    with_states, with_surface_tree_downward, CompositorClientState, CompositorHandler,
+-    CompositorState, HookId, SurfaceData, TraversalAction,
++    CompositorClientState, CompositorHandler, CompositorState, HookId, SurfaceData,
++    TraversalAction, with_states, with_surface_tree_downward,
+ };
+ use smithay::wayland::cursor_shape::CursorShapeManagerState;
+ use smithay::wayland::dmabuf::DmabufState;
+@@ -86,20 +86,20 @@
+     KeyboardShortcutsInhibitState, KeyboardShortcutsInhibitor,
+ };
+ use smithay::wayland::output::OutputManagerState;
+-use smithay::wayland::pointer_constraints::{with_pointer_constraint, PointerConstraintsState};
++use smithay::wayland::pointer_constraints::{PointerConstraintsState, with_pointer_constraint};
+ use smithay::wayland::pointer_gestures::PointerGesturesState;
+ use smithay::wayland::presentation::PresentationState;
+ use smithay::wayland::relative_pointer::RelativePointerManagerState;
+ use smithay::wayland::security_context::SecurityContextState;
+-use smithay::wayland::selection::data_device::{set_data_device_selection, DataDeviceState};
++use smithay::wayland::selection::data_device::{DataDeviceState, set_data_device_selection};
+ use smithay::wayland::selection::ext_data_control::DataControlState as ExtDataControlState;
+ use smithay::wayland::selection::primary_selection::PrimarySelectionState;
+ use smithay::wayland::selection::wlr_data_control::DataControlState as WlrDataControlState;
+ use smithay::wayland::session_lock::{LockSurface, SessionLockManagerState, SessionLocker};
+ use smithay::wayland::shell::kde::decoration::KdeDecorationState;
+ use smithay::wayland::shell::wlr_layer::{self, Layer, WlrLayerShellState};
+-use smithay::wayland::shell::xdg::decoration::XdgDecorationState;
+ use smithay::wayland::shell::xdg::XdgShellState;
++use smithay::wayland::shell::xdg::decoration::XdgDecorationState;
+ use smithay::wayland::shm::ShmState;
+ #[cfg(test)]
+ use smithay::wayland::single_pixel_buffer::SinglePixelBufferState;
+@@ -127,17 +127,17 @@
+ #[cfg(feature = "dbus")]
+ use crate::dbus::gnome_shell_screenshot::{NiriToScreenshot, ScreenshotToNiri};
+ use crate::frame_clock::FrameClock;
+-use crate::handlers::{configure_lock_surface, XDG_ACTIVATION_TOKEN_TIMEOUT};
++use crate::handlers::{XDG_ACTIVATION_TOKEN_TIMEOUT, configure_lock_surface};
+ use crate::input::pick_color_grab::PickColorGrab;
+ use crate::input::scroll_swipe_gesture::ScrollSwipeGesture;
+ use crate::input::scroll_tracker::ScrollTracker;
+ use crate::input::{
+-    apply_libinput_settings, mods_with_finger_scroll_binds, mods_with_mouse_binds,
+-    mods_with_wheel_binds, TabletData,
++    TabletData, apply_libinput_settings, mods_with_finger_scroll_binds, mods_with_mouse_binds,
++    mods_with_wheel_binds,
+ };
+ use crate::ipc::server::IpcServer;
+-use crate::layer::mapped::LayerSurfaceRenderElement;
+ use crate::layer::MappedLayer;
++use crate::layer::mapped::LayerSurfaceRenderElement;
+ use crate::layout::tile::TileRenderElement;
+ use crate::layout::workspace::{Workspace, WorkspaceId};
+ use crate::layout::{
+@@ -160,8 +160,8 @@
+ use crate::render_helpers::texture::TextureBuffer;
+ use crate::render_helpers::xray::{Xray, XrayPos};
+ use crate::render_helpers::{
+-    encompassing_geo, render_to_dmabuf, render_to_encompassing_texture, render_to_shm,
+-    render_to_texture, render_to_vec, shaders, RenderCtx, RenderTarget,
++    RenderCtx, RenderTarget, encompassing_geo, render_to_dmabuf, render_to_encompassing_texture,
++    render_to_shm, render_to_texture, render_to_vec, shaders,
+ };
+ #[cfg(feature = "xdp-gnome-screencast")]
+ use crate::screencasting::Screencasting;
+@@ -191,6 +191,12 @@
+ // should be ~1.995 seconds.
+ const FRAME_CALLBACK_THROTTLE: Option<Duration> = Some(Duration::from_millis(995));
+ 
++#[derive(PartialEq)]
++pub(crate) enum OverviewClickTarget {
++    Window(Window),
++    Workspace(WorkspaceId),
++}
++
+ pub struct Niri {
+     pub config: Rc<RefCell<Config>>,
+ 
+@@ -326,6 +332,7 @@
+     pub suppressed_keys: HashSet<Keycode>,
+     /// Button codes of the mouse buttons to suppress.
+     pub suppressed_buttons: HashSet<u32>,
++    overview_click: Option<(OverviewClickTarget, Point<f64, Logical>, Duration)>,
+     pub bind_cooldown_timers: HashMap<Key, RegistrationToken>,
+     pub bind_repeat_timer: Option<RegistrationToken>,
+     pub keyboard_focus: KeyboardFocus,
+@@ -1249,8 +1256,7 @@
+         if self.niri.keyboard_focus != focus {
+             trace!(
+                 "keyboard focus changed from {:?} to {:?}",
+-                self.niri.keyboard_focus,
+-                focus
++                self.niri.keyboard_focus, focus
+             );
+ 
+             // Tell the windows their new focus state for window rule purposes.
+@@ -1309,8 +1315,7 @@
+                 if grab.has_keyboard_grab && Some(&grab.root) != focus.surface() {
+                     trace!(
+                         "grab root {:?} is not the new focus {:?}, ungrabbing",
+-                        grab.root,
+-                        focus
++                        grab.root, focus
+                     );
+ 
+                     grab.grab.ungrab(PopupUngrabStrategy::All);
+@@ -2552,6 +2557,7 @@
+             popup_grab: None,
+             suppressed_keys: HashSet::new(),
+             suppressed_buttons: HashSet::new(),
++            overview_click: None,
+             bind_cooldown_timers: HashMap::new(),
+             bind_repeat_timer: Option::default(),
+             presentation_state,
+@@ -2655,7 +2661,7 @@
+ 
+     #[cfg(feature = "dbus")]
+     pub fn inhibit_power_key(&mut self) -> anyhow::Result<()> {
+-        use smithay::reexports::rustix::io::{fcntl_setfd, FdFlags};
++        use smithay::reexports::rustix::io::{FdFlags, fcntl_setfd};
+ 
+         let conn = zbus::blocking::Connection::system()?;
+ 
+@@ -6528,3 +6534,28 @@
+         RelocatedMemoryBuffer = RelocateRenderElement<MemoryRenderBufferRenderElement<R>>,
+     }
+ }
++
++impl Niri {
++    pub(crate) fn register_overview_click(
++        &mut self,
++        target: OverviewClickTarget,
++        position: Point<f64, Logical>,
++    ) -> bool {
++        let now = get_monotonic_time();
++        if let Some((last_target, last_position, last_time)) = self.overview_click.take() {
++            let delta = position - last_position;
++            if target == last_target
++                && now.saturating_sub(last_time) <= crate::input::DOUBLE_CLICK_TIME
++                && delta.x * delta.x + delta.y * delta.y <= 8. * 8.
++            {
++                return true;
++            }
++        }
++        self.overview_click = Some((target, position, now));
++        false
++    }
++
++    pub(crate) fn clear_overview_click(&mut self) {
++        self.overview_click = None;
++    }
++}
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -1,7 +1,7 @@
+ use std::any::Any;
+ use std::cmp::min;
+-use std::collections::hash_map::Entry;
+ use std::collections::HashSet;
++use std::collections::hash_map::Entry;
+ use std::time::Duration;
+ 
+ use calloop::timer::{TimeoutAction, Timer};
+@@ -19,8 +19,9 @@
+     TabletToolTipState, TouchEvent,
+ };
+ use smithay::backend::libinput::LibinputInputBackend;
++use smithay::input::SeatHandler;
+ use smithay::input::dnd::DnDGrab;
+-use smithay::input::keyboard::{keysyms, FilterResult, Keysym, Layout, ModifiersState};
++use smithay::input::keyboard::{FilterResult, Keysym, Layout, ModifiersState, keysyms};
+ use smithay::input::pointer::{
+     AxisFrame, ButtonEvent, CursorIcon, CursorImageStatus, Focus, GestureHoldBeginEvent,
+     GestureHoldEndEvent, GesturePinchBeginEvent, GesturePinchEndEvent, GesturePinchUpdateEvent,
+@@ -30,13 +31,12 @@
+ use smithay::input::touch::{
+     DownEvent, GrabStartData as TouchGrabStartData, MotionEvent as TouchMotionEvent, UpEvent,
+ };
+-use smithay::input::SeatHandler;
+ use smithay::output::Output;
+ use smithay::reexports::wayland_server::protocol::wl_data_source::WlDataSource;
+ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+-use smithay::utils::{Logical, Point, Rectangle, Transform, SERIAL_COUNTER};
++use smithay::utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Transform};
+ use smithay::wayland::keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitor;
+-use smithay::wayland::pointer_constraints::{with_pointer_constraint, PointerConstraint};
++use smithay::wayland::pointer_constraints::{PointerConstraint, with_pointer_constraint};
+ use smithay::wayland::tablet_manager::{TabletDescriptor, TabletSeatTrait};
+ use touch_overview_grab::TouchOverviewGrab;
+ 
+@@ -53,7 +53,7 @@
+ use crate::ui::mru::{WindowMru, WindowMruUi};
+ use crate::ui::screenshot_ui::ScreenshotUi;
+ use crate::utils::spawning::{spawn, spawn_sh};
+-use crate::utils::{center, get_monotonic_time, CastSessionId, ResizeEdge};
++use crate::utils::{CastSessionId, ResizeEdge, center, get_monotonic_time};
+ 
+ pub mod backend_ext;
+ pub mod move_grab;
+@@ -2803,11 +2803,13 @@
+             self.niri.tablet_cursor_location = None;
+ 
+             let is_overview_open = self.niri.layout.is_overview_open();
++            if !is_overview_open || button != Some(MouseButton::Left) {
++                self.niri.clear_overview_click();
++            }
+ 
+             if is_overview_open && !pointer.is_grabbed() && button == Some(MouseButton::Right) {
+                 if let Some((output, ws)) = self.niri.workspace_under_cursor(true) {
+                     let ws_id = ws.id();
+-                    let ws_idx = self.niri.layout.find_workspace_by_id(ws_id).unwrap().0;
+ 
+                     self.niri.layout.focus_output(&output);
+ 
+@@ -2817,10 +2819,7 @@
+                         button: button_code,
+                         location,
+                     };
+-                    self.niri
+-                        .layout
+-                        .view_offset_gesture_begin(&output, Some(ws_idx), false);
+-                    let grab = SpatialMovementGrab::new(start_data, output, ws_id, true);
++                    let grab = SpatialMovementGrab::new(start_data, output, ws_id, false);
+                     pointer.set_grab(self, grab, serial, Focus::Clear);
+                     self.niri
+                         .cursor_manager
+@@ -2988,16 +2987,21 @@
+ 
+                 // FIXME: granular.
+                 self.niri.queue_redraw_all();
+-            } else if let Some((output, ws)) = is_overview_open
+-                .then(|| self.niri.workspace_under_cursor(false))
+-                .flatten()
++            } else if let Some((output, ws)) =
++                (is_overview_open && !pointer.is_grabbed() && button == Some(MouseButton::Left))
++                    .then(|| self.niri.workspace_under_cursor(false))
++                    .flatten()
+             {
+-                let ws_idx = self.niri.layout.find_workspace_by_id(ws.id()).unwrap().0;
+-
++                let id = ws.id();
+                 self.niri.layout.focus_output(&output);
+-                self.niri.layout.toggle_overview_to_workspace(ws_idx);
+-
+-                // FIXME: granular.
++                let start_data = PointerGrabStartData {
++                    focus: None,
++                    button: button_code,
++                    location: pointer.current_location(),
++                };
++                let grab = SpatialMovementGrab::new(start_data, output, id, false)
++                    .with_overview_click_only();
++                pointer.set_grab(self, grab, serial, Focus::Clear);
+                 self.niri.queue_redraw_all();
+             } else if let Some(output) = self.niri.output_under_cursor() {
+                 self.niri.layout.focus_output(&output);
+--- a/src/input/move_grab.rs
++++ b/src/input/move_grab.rs
+@@ -2,6 +2,7 @@
+ 
+ use smithay::backend::input::ButtonState;
+ use smithay::desktop::Window;
++use smithay::input::SeatHandler;
+ use smithay::input::pointer::{
+     AxisFrame, ButtonEvent, CursorIcon, CursorImageStatus, GestureHoldBeginEvent,
+     GestureHoldEndEvent, GesturePinchBeginEvent, GesturePinchEndEvent, GesturePinchUpdateEvent,
+@@ -12,12 +13,11 @@
+ use smithay::input::touch::{
+     self, GrabStartData as TouchGrabStartData, TouchGrab, TouchInnerHandle,
+ };
+-use smithay::input::SeatHandler;
+ use smithay::output::Output;
+-use smithay::utils::{IsAlive, Logical, Point, Serial, SERIAL_COUNTER};
++use smithay::utils::{IsAlive, Logical, Point, SERIAL_COUNTER, Serial};
+ 
+ use crate::input::PointerOrTouchStartData;
+-use crate::niri::State;
++use crate::niri::{OverviewClickTarget, State};
+ use crate::utils::get_monotonic_time;
+ 
+ pub struct MoveGrab {
+@@ -29,6 +29,7 @@
+     gesture: GestureState,
+     enable_view_offset: bool,
+     move_icon: CursorIcon,
++    released: bool,
+ 
+     // Accumulated and applied in frame().
+     new_location: Point<f64, Logical>,
+@@ -62,6 +63,7 @@
+             window,
+             gesture: GestureState::Recognizing,
+             enable_view_offset,
++            released: false,
+             // Moving windows by their titlebars uses the default cursor by default.
+             move_icon: move_icon.unwrap_or(CursorIcon::Default),
+             new_location: location,
+@@ -79,8 +81,22 @@
+     }
+ 
+     fn on_ungrab(&mut self, data: &mut State) {
++        let pointer_overview = self.start_data.is_pointer() && data.niri.layout.is_overview_open();
++        let mut activate = true;
++        if pointer_overview {
++            activate = self.gesture == GestureState::Recognizing
++                && self.released
++                && data.niri.register_overview_click(
++                    OverviewClickTarget::Window(self.window.clone()),
++                    self.start_data.location(),
++                );
++            if self.gesture != GestureState::Recognizing || !self.released {
++                data.niri.clear_overview_click();
++            }
++        }
+         let layout = &mut data.niri.layout;
+         match self.gesture {
++            GestureState::Recognizing if !activate => {}
+             GestureState::Recognizing => {
+                 // Activate the window on release. This is most prominent in the overview where
+                 // windows are not activated on click. In the overview, we also try to do a nice
+@@ -338,6 +354,8 @@
+         let start_data = self.start_data.unwrap_pointer();
+ 
+         if !handle.current_pressed().contains(&start_data.button) {
++            self.released =
++                event.button == start_data.button && event.state == ButtonState::Released;
+             // The button that initiated the grab was released.
+             handle.unset_grab(self, data, event.serial, event.time, true);
+             return;
+--- a/src/input/spatial_movement_grab.rs
++++ b/src/input/spatial_movement_grab.rs
+@@ -1,17 +1,18 @@
+ use std::time::Duration;
+ 
++use smithay::backend::input::ButtonState;
++use smithay::input::SeatHandler;
+ use smithay::input::pointer::{
+     AxisFrame, ButtonEvent, CursorImageStatus, GestureHoldBeginEvent, GestureHoldEndEvent,
+     GesturePinchBeginEvent, GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent,
+     GestureSwipeEndEvent, GestureSwipeUpdateEvent, GrabStartData as PointerGrabStartData,
+     MotionEvent, PointerGrab, PointerInnerHandle, RelativeMotionEvent,
+ };
+-use smithay::input::SeatHandler;
+ use smithay::output::Output;
+ use smithay::utils::{Logical, Point, SERIAL_COUNTER};
+ 
+ use crate::layout::workspace::WorkspaceId;
+-use crate::niri::State;
++use crate::niri::{OverviewClickTarget, State};
+ use crate::utils::get_monotonic_time;
+ 
+ pub struct SpatialMovementGrab {
+@@ -20,6 +21,8 @@
+     output: Output,
+     workspace_id: WorkspaceId,
+     gesture: GestureState,
++    overview_click_only: bool,
++    overview_click_cancelled: bool,
+ 
+     // Accumulated and applied in frame().
+     new_location: Point<f64, Logical>,
+@@ -54,12 +57,19 @@
+             output,
+             workspace_id,
+             gesture,
++            overview_click_only: false,
++            overview_click_cancelled: false,
+             new_location: location,
+             event_timestamp: None,
+             relative_delta: None,
+         }
+     }
+ 
++    pub fn with_overview_click_only(mut self) -> Self {
++        self.overview_click_only = true;
++        self
++    }
++
+     pub fn view_offset_output(&self) -> Option<&Output> {
+         (self.gesture == GestureState::ViewOffset).then_some(&self.output)
+     }
+@@ -73,6 +83,16 @@
+             return true;
+         };
+ 
++        if self.overview_click_only {
++            let distance = self.new_location - self.start_data.location;
++            if distance.x * distance.x + distance.y * distance.y >= 8. * 8. {
++                self.overview_click_cancelled = true;
++                data.niri.clear_overview_click();
++            }
++            self.relative_delta = None;
++            return true;
++        }
++
+         let delta = self
+             .relative_delta
+             .take()
+@@ -186,6 +206,23 @@
+         handle.button(data, event);
+ 
+         if handle.current_pressed().is_empty() {
++            if self.overview_click_only
++                && !self.overview_click_cancelled
++                && event.button == self.start_data.button
++                && event.state == ButtonState::Released
++                && data.niri.layout.is_overview_open()
++                && data.niri.register_overview_click(
++                    OverviewClickTarget::Workspace(self.workspace_id),
++                    self.start_data.location,
++                )
++            {
++                let layout = &mut data.niri.layout;
++                if let Some((index, _)) = layout.find_workspace_by_id(self.workspace_id) {
++                    layout.focus_output(&self.output);
++                    layout.toggle_overview_to_workspace(index);
++                    data.niri.queue_redraw_all();
++                }
++            }
+             // No more buttons are pressed, release the grab.
+             handle.unset_grab(self, data, event.serial, event.time, true);
+         }
+
