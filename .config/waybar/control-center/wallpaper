@@ -6,5 +6,21 @@ if [ "${1:-}" = --print-path ]; then
     printf '%s\n' "$image"
     exit
 fi
+if command -v awww >/dev/null && command -v awww-daemon >/dev/null; then
+    transition=fade
+    if ! awww query --namespace dusk >/dev/null 2>&1; then
+        nohup awww-daemon --namespace dusk --no-cache </dev/null >/dev/null 2>&1 &
+        daemon=$!
+        transition=none
+        for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if awww query --namespace dusk >/dev/null 2>&1; then break; fi
+            sleep .15
+        done
+    fi
+    if awww img --namespace dusk "$image" --transition-type "$transition" --transition-duration 0.42; then
+        exit 0
+    fi
+    if [ -n "${daemon:-}" ]; then kill "$daemon" 2>/dev/null || true; fi
+    [ "${1:-}" != --apply ] || exit 1
+fi
 exec swaybg -i "$image" -m fill
-

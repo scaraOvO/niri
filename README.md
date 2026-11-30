@@ -59,7 +59,7 @@ git pull --ff-only
 ### Arch Linux
 
 ```sh
-sudo pacman -Syu --needed git niri waybar rofi swaync swaybg swaylock kitty \
+sudo pacman -Syu --needed git niri waybar rofi swaync awww swaybg swaylock kitty \
   python-gobject python-cairo gtk3 gtk-layer-shell playerctl wireplumber \
   brightnessctl wdisplays networkmanager nm-connection-editor bluez-utils \
   blueman pavucontrol adwaita-fonts noto-fonts-cjk ttf-nerd-fonts-symbols-mono \
@@ -232,7 +232,15 @@ ZIM_HOME="$HOME/.zim" zsh -c 'source "$ZIM_HOME/zimfw.zsh" install'
 
 小岛使用 Niri 报告的屏幕共享和录制状态，点击小岛旁的红点可查看屏幕或窗口标题。
 
+### 截图预览和窗口定位
+
+保存截图后，小岛会原位展开，提供复制、打开图片和打开目录。连续截图合并计数，约 8 秒后收回。
+
+Arch 的定制 Niri 支持拖放目标工作区高亮。通过窗口搜索跳转时，目标窗口会短暂亮起边框。
+
 ### 壁纸与配色
+
+Arch 安装器会安装 awww，用于壁纸交叉淡入，配色在淡入期间更新。仅安装 swaybg 时使用普通壁纸切换。
 
 仓库自带 Arch 默认壁纸。通过 **控制中心 → 壁纸** 可以一键恢复系统默认，也能浏览图片目录下的 `wallpaper` 子目录。把图片放进去并点「重新扫描」后，点击缩略图即可切换。
 

@@ -6,6 +6,8 @@ import json
 import os
 import shutil
 import socket
+import subprocess
+import sys
 import time
 from threading import Thread
 
@@ -193,20 +195,82 @@ def sharing_stream():
         time.sleep(.06 if state == "leaving" else .16)
 
 
-def show_panel(show_sharing=False):
+def show_panel(arguments):
     import gi
     gi.require_version("Gtk", "3.0")
     gi.require_version("Gdk", "3.0")
     gi.require_version("GtkLayerShell", "0.1")
-    from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell
+    from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell
 
     class Island(Gtk.Application):
         def __init__(self):
             super().__init__(application_id="io.github.scaraovo.DuskIsland",
-                             flags=Gio.ApplicationFlags.FLAGS_NONE)
+                             flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
             self.panel = None
             self.closing = False
             self.displayed = None
+
+            self.show_sharing = False
+            self.capture = None
+            self.capture_timer = 0
+
+        def do_command_line(self, command):
+            args = command.get_arguments()[1:]
+            if len(args) == 3 and args[0] == "capture":
+                path = Path(args[1])
+                if not path.is_file() or not args[2].isdecimal():
+                    return 2
+                self.capture = path, int(args[2])
+                if self.capture_timer:
+                    GLib.source_remove(self.capture_timer)
+                self.capture_timer = GLib.timeout_add(8000, self.expire_capture)
+                if self.panel is None:
+                    self.do_activate()
+                elif not self.closing:
+                    self.refresh()
+                    self.expanded_size = self.measure()
+                    self.content.hide()
+                    self.reveal()
+                return 0
+            self.show_sharing = args == ["sharing-panel"]
+            self.do_activate()
+            return 0
+
+        def expire_capture(self):
+            self.capture_timer = 0
+            self.capture = None
+            self.close()
+            return False
+
+        def capture_view(self, item):
+            path, count = item
+            caption = "\u622a\u56fe\u5df2\u4fdd\u5b58" if count == 1 else f"\u5df2\u4fdd\u5b58 {count} \u5f20\u622a\u56fe"
+            self.print_line(caption, "heading")
+            try:
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), 302, 155, True)
+            except GLib.Error:
+                return
+            self.content.pack_start(Gtk.Image.new_from_pixbuf(pixbuf), False, False, 0)
+            row = Gtk.Box(spacing=6)
+            row.get_style_context().add_class("island-capture-actions")
+            for label, action in (
+                ("\u590d\u5236", "copy"), ("\u6253\u5f00", "open"), ("\u76ee\u5f55", "folder"),
+            ):
+                button = Gtk.Button(label=label)
+                button.connect("clicked", lambda _btn, value=action: self.capture_action(path, value))
+                row.pack_start(button, True, True, 0)
+            self.content.pack_start(row, False, False, 0)
+
+        def capture_action(self, path, action):
+            try:
+                if action == "copy":
+                    with path.open("rb") as source:
+                        subprocess.Popen(["wl-copy", "--type", "image/png"], stdin=source)
+                else:
+                    subprocess.Popen(["xdg-open", str(path.parent if action == "folder" else path)])
+            except OSError:
+                return
+            self.close()
 
         def do_activate(self):
             if self.panel:
@@ -252,7 +316,7 @@ def show_panel(show_sharing=False):
             self.panel.show_all()
             marker().write_text(str(os.getpid()))
             GLib.idle_add(self.reveal)
-            GLib.timeout_add_seconds(1, self.refresh)
+            self.refresh_timer = GLib.timeout_add_seconds(1, self.refresh)
 
         def measure(self):
             width = self.content.get_preferred_width()[1]
@@ -297,11 +361,19 @@ def show_panel(show_sharing=False):
             self.panel.add_tick_callback(step)
 
         def closed(self, _window):
+            self.panel = None
+            self.displayed = None
+            self.closing = False
+            if self.refresh_timer:
+                GLib.source_remove(self.refresh_timer)
+                self.refresh_timer = 0
             try:
                 if marker().read_text() == str(os.getpid()):
                     marker().unlink()
             except OSError:
                 pass
+            if self.capture is not None:
+                self.do_activate()
 
         def reveal(self):
             if not self.closing:
@@ -318,6 +390,10 @@ def show_panel(show_sharing=False):
             if self.closing:
                 return
             self.closing = True
+            self.capture = None
+            if self.capture_timer:
+                GLib.source_remove(self.capture_timer)
+                self.capture_timer = 0
             self.content.hide()
             self.morph(self.compact_size(), 245, self.panel.destroy)
 
@@ -477,10 +553,10 @@ def show_panel(show_sharing=False):
 
         def refresh(self):
             if self.closing:
-                return False
+                return True
             usage = available_usage()
             available = pages(usage)
-            casts = active_casts() if show_sharing else []
+            casts = active_casts() if self.show_sharing else []
             page = "sharing" if casts else current_page(available)
             now = datetime.now()
             mode = appearance.effective()
@@ -488,6 +564,21 @@ def show_panel(show_sharing=False):
             if revision != self.css_revision:
                 self.css.load_from_path(str(Path(__file__).with_name("island.css")))
                 self.css_revision = revision
+            if self.capture is not None:
+                headline = current_page(available)
+                self.head.set_label(waybar_text(headline, usage))
+                self.head.get_child().set_use_markup(headline in ("time", "weather"))
+                key = "capture", self.capture, mode
+                if self.displayed != key:
+                    self.displayed = key
+                    self.palette(mode)
+                    for child in self.content.get_children():
+                        child.destroy()
+                    self.content.set_size_request(360, -1)
+                    self.capture_view(self.capture)
+                    for child in self.content.get_children():
+                        child.show_all()
+                return True
             if page == "sharing":
                 payload = cast_details(casts)
             elif page == "power":
@@ -577,19 +668,20 @@ def show_panel(show_sharing=False):
             style.remove_class("light" if mode == "dark" else "dark")
             style.add_class(mode)
 
-    return Island().run()
+    return Island().run([sys.argv[0], *arguments])
 
 
 if __name__ == "__main__":
     parser = ArgumentParser()
-    parser.add_argument("action", choices=("status", "next", "previous", "panel", "sharing", "sharing-panel", "status-stream", "sharing-stream"))
+    parser.add_argument("action", choices=("status", "next", "previous", "panel", "sharing", "sharing-panel", "status-stream", "sharing-stream", "capture"))
+    parser.add_argument("capture_args", nargs="*")
     args = parser.parse_args()
     if args.action == "status-stream":
         status_stream()
     if args.action == "sharing-stream":
         sharing_stream()
-    if args.action in ("panel", "sharing-panel"):
-        raise SystemExit(show_panel(show_sharing=args.action == "sharing-panel"))
+    if args.action in ("panel", "sharing-panel", "capture"):
+        raise SystemExit(show_panel([args.action, *args.capture_args]))
     if args.action == "sharing":
         active = active_casts()
         print(json.dumps({

@@ -67,6 +67,8 @@ def window_search():
         selected = pick("搜索窗口", rows).split("\t", 1)[0]
         if selected.isdecimal() and any(w["id"] == int(selected) for w in query("windows")):
             niri("action", "focus-window", "--id", selected)
+            subprocess.Popen([sys.executable, "-B", str(Path(__file__).with_name("screen_feedback.py")),
+                              "locate", selected], start_new_session=True)
 
 
 def scratch_window():

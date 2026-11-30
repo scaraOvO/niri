@@ -125,7 +125,7 @@ packages() {
     ((yes)) && assume=(-y)
     case "$distro" in
         arch)
-            required=(niri xwayland-satellite waybar rofi swaync swaybg swaylock hyprlock kitty
+            required=(niri xwayland-satellite waybar rofi swaync awww swaybg swaylock hyprlock kitty
                 python python-gobject python-cairo gtk3 gtk-layer-shell git curl fontconfig
                 xdg-desktop-portal-gnome xdg-desktop-portal-gtk xdg-utils playerctl wireplumber
                 libpulse zsh tmux fastfetch neovim brightnessctl wdisplays networkmanager

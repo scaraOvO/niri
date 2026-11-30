@@ -31,6 +31,10 @@ layout {
     gaps 14
     background-color "transparent"
 
+    insert-hint {
+        color "#e7b5c78c"
+    }
+
     center-focused-column "never"
 
     preset-column-widths {
@@ -88,6 +92,8 @@ hotkey-overlay {
 }
 
 // 截图保存位置。
+spawn-at-startup "sh" "-c" "exec python3 -B \"$HOME/.config/waybar/control-center/screen_feedback.py\""
+
 screenshot-path "~/Pictures/Screenshots/Screenshot from %Y-%m-%d %H-%M-%S.png"
 
 // 窗口弹簧动画。阻尼越低，回弹越明显。
@@ -337,7 +343,7 @@ window-rule {
 spawn-at-startup "sh" "-c" "exec \"$HOME/.config/waybar/control-center/wallpaper\""
 
 layer-rule {
-    match namespace="^wallpaper$"
+    match namespace="^(wallpaper|awww-daemondusk)$"
     place-within-backdrop true
 }
 

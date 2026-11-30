@@ -484,4 +484,117 @@
              // No more buttons are pressed, release the grab.
              handle.unset_grab(self, data, event.serial, event.time, true);
          }
-
+--- a/src/layout/monitor.rs
++++ b/src/layout/monitor.rs
+@@ -4,6 +4,7 @@
+ use std::time::Duration;
+ 
+ use niri_config::{CornerRadius, LayoutPart};
++use smithay::backend::renderer::element::Kind;
+ use smithay::backend::renderer::element::utils::{
+     CropRenderElement, Relocate, RelocateRenderElement, RescaleRenderElement,
+ };
+@@ -14,22 +15,22 @@
+ use super::scrolling::{Column, ColumnWidth};
+ use super::tile::Tile;
+ use super::workspace::{
+-    compute_working_area, OutputId, Workspace, WorkspaceAddWindowTarget, WorkspaceId,
+-    WorkspaceRenderElement,
++    OutputId, Workspace, WorkspaceAddWindowTarget, WorkspaceId, WorkspaceRenderElement,
++    compute_working_area,
+ };
+-use super::{compute_overview_zoom, ActivateWindow, HitType, LayoutElement, Options};
++use super::{ActivateWindow, HitType, LayoutElement, Options, compute_overview_zoom};
+ use crate::animation::{Animation, Clock};
+ use crate::input::swipe_tracker::SwipeTracker;
+ use crate::niri_render_elements;
++use crate::render_helpers::RenderCtx;
+ use crate::render_helpers::renderer::NiriRenderer;
+ use crate::render_helpers::shadow::ShadowRenderElement;
+-use crate::render_helpers::solid_color::SolidColorRenderElement;
++use crate::render_helpers::solid_color::{SolidColorBuffer, SolidColorRenderElement};
+ use crate::render_helpers::xray::XrayPos;
+-use crate::render_helpers::RenderCtx;
+ use crate::rubber_band::RubberBand;
+ use crate::utils::transaction::Transaction;
+ use crate::utils::{
+-    output_size, round_logical_in_physical, round_logical_in_physical_max1, ResizeEdge,
++    ResizeEdge, output_size, round_logical_in_physical, round_logical_in_physical_max1,
+ };
+ 
+ /// Amount of touchpad movement to scroll the height of one workspace.
+@@ -74,6 +75,7 @@
+     pub(super) insert_hint: Option<InsertHint>,
+     /// Insert hint element for rendering.
+     insert_hint_element: InsertHintElement,
++    overview_drop_tint: SolidColorBuffer,
+     /// Location to render the insert hint element.
+     insert_hint_render_loc: Option<InsertHintRenderLoc>,
+     /// Whether the overview is open.
+@@ -338,6 +340,7 @@
+             previous_workspace_id: None,
+             insert_hint: None,
+             insert_hint_element: InsertHintElement::new(options.layout.insert_hint),
++            overview_drop_tint: SolidColorBuffer::new(view_size, [0.10, 0.10, 0.10, 0.10]),
+             insert_hint_render_loc: None,
+             overview_open: false,
+             overview_progress: None,
+@@ -1232,6 +1235,7 @@
+     pub fn update_output_size(&mut self) {
+         self.scale = self.output.current_scale();
+         self.view_size = output_size(&self.output);
++        self.overview_drop_tint.resize(self.view_size);
+         self.working_area = compute_working_area(&self.output);
+ 
+         for ws in &mut self.workspaces {
+@@ -1746,6 +1750,24 @@
+             }
+ 
+             ws.render_scrolling(ctx.r(), xray_pos, focus_ring, push!());
++
++            if self.overview_open
++                && self
++                    .insert_hint
++                    .as_ref()
++                    .is_some_and(|hint| hint.workspace == InsertWorkspace::Existing(ws.id()))
++            {
++                let tint = SolidColorRenderElement::from_buffer(
++                    &self.overview_drop_tint,
++                    (0., 0.),
++                    1.,
++                    Kind::Unspecified,
++                );
++                push(scale_relocate(
++                    geo,
++                    MonitorInnerRenderElement::SolidColor(tint),
++                ));
++            }
+         }
+     }
+ 
+--- a/src/layout/scrolling.rs
++++ b/src/layout/scrolling.rs
+@@ -2418,14 +2418,18 @@
+     }
+ 
+     pub fn tiles_with_ipc_layouts(&self) -> impl Iterator<Item = (&Tile<W>, WindowLayout)> {
+-        self.columns
+-            .iter()
++        let view = self.target_view_pos();
++        let scale = self.scale;
++        zip(&self.columns, self.column_xs(self.data.iter().copied()))
+             .enumerate()
+-            .flat_map(move |(col_idx, col)| {
+-                col.tiles().enumerate().map(move |(tile_idx, (tile, _))| {
++            .flat_map(move |(col_idx, (col, column_x))| {
++                col.tiles().enumerate().map(move |(tile_idx, (tile, offset))| {
++                    // Publish the destination geometry without sending an IPC update every frame.
++                    let position = Point::from((column_x - view, 0.)) + offset;
++                    let position = position.to_physical_precise_round(scale).to_logical(scale);
+                     let layout = WindowLayout {
+-                        // Our indices are 1-based, consistent with the actions.
+                         pos_in_scrolling_layout: Some((col_idx + 1, tile_idx + 1)),
++                        tile_pos_in_workspace_view: Some(position.into()),
+                         ..tile.ipc_layout_template()
+                     };
+                     (tile, layout)

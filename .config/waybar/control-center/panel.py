@@ -1,3 +1,4 @@
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from itertools import islice
 from math import cos, exp, pi
@@ -918,10 +919,15 @@ class ControlCenter(Gtk.Application):
             if filename:
                 temp.replace(target)
                 replaced = True
-            process = spawn(str(HERE / "wallpaper"))
-            time.sleep(0.2)
-            if process.poll() is not None:
-                raise OSError("壁纸服务未能启动")
+            fading = bool(shutil.which("awww") and shutil.which("awww-daemon"))
+            if fading:
+                if run(str(HERE / "wallpaper"), "--apply").returncode != 0:
+                    raise OSError("壁纸服务未能启动")
+            else:
+                process = spawn(str(HERE / "wallpaper"))
+                time.sleep(0.2)
+                if process.poll() is not None:
+                    raise OSError("壁纸服务未能启动")
         except (GLib.Error, OSError, subprocess.TimeoutExpired) as exc:
             temp.unlink(missing_ok=True)
             if old.exists():
@@ -946,11 +952,29 @@ class ControlCenter(Gtk.Application):
             pass
         self.highlight_wallpaper()
         self.wallpaper_status.set_text("壁纸已更新。")
-        try:
-            appearance.apply(source=palette_source)
-            self.reload_appearance()
-        except OSError:
-            self.wallpaper_status.set_text("壁纸已更新，主题配色未能同步。")
+        if getattr(self, "wallpaper_palette_timer", 0):
+            GLib.source_remove(self.wallpaper_palette_timer)
+            self.release()
+
+        def sync_palette():
+            self.wallpaper_palette_timer = 0
+            try:
+                appearance.apply(source=palette_source)
+                if self.window is not None:
+                    self.reload_appearance()
+            except OSError:
+                self.wallpaper_status.set_text("壁纸已更新，主题配色未能同步。")
+            finally:
+                if fading:
+                    self.release()
+            return False
+
+        if fading:
+            self.hold()
+            self.wallpaper_palette_timer = GLib.timeout_add(180, sync_palette)
+        else:
+            sync_palette()
+
 
     def refresh(self):
         if self.window is None:
